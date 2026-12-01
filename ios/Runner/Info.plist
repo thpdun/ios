@@ -45,5 +45,51 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+
+	<!-- Camera, Photo Library & Microphone permissions -->
+	<key>NSCameraUsageDescription</key>
+	<string>SnapLingua cần quyền truy cập camera để chụp ảnh vật thể và nhận diện từ vựng tiếng Anh.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SnapLingua cần quyền truy cập thư viện ảnh để chọn ảnh nhận diện từ vựng và ảnh đại diện.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>SnapLingua cần quyền lưu ảnh đã nhận diện vào thư viện ảnh.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SnapLingua cần quyền micro khi sử dụng camera và luyện phát âm.</string>
+
+	<!-- Allow HTTP calls to local YOLO / backend servers during demo -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+
+	<!-- Google Sign-In & Facebook URL Schemes -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.567458286537-bdog3p68irjnpgdqkv4ugk1ethps5rv7</string>
+				<string>fb000000000000000</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- Facebook SDK placeholders (matches Android strings.xml) -->
+	<key>FacebookAppID</key>
+	<string>000000000000000</string>
+	<key>FacebookClientToken</key>
+	<string>your_facebook_client_token</string>
+	<key>FacebookDisplayName</key>
+	<string>SnapLingua</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>fbapi</string>
+		<string>fb-messenger-share-api</string>
+		<string>https</string>
+		<string>http</string>
+	</array>
 </dict>
 </plist>
