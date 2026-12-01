@@ -42,33 +42,42 @@ class HomeView extends GetView<HomeController> {
         notchMargin: 8.w,
         color: Colors.white,
         elevation: 8,
+        padding: EdgeInsets.symmetric(horizontal: 4.w),
+        height: 64.h,
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _buildNavItem(
-              icon: Icons.home,
-              label: 'Trang chủ',
-              index: 0,
-              isActive: controller.currentIndex == 0,
+            Expanded(
+              child: _buildNavItem(
+                icon: Icons.home,
+                label: 'Trang chủ',
+                index: 0,
+                isActive: controller.currentIndex == 0,
+              ),
             ),
-            _buildNavItem(
-              icon: Icons.book,
-              label: 'Ôn tập',
-              index: 1,
-              isActive: controller.currentIndex == 1,
+            Expanded(
+              child: _buildNavItem(
+                icon: Icons.book,
+                label: 'Ôn tập',
+                index: 1,
+                isActive: controller.currentIndex == 1,
+              ),
             ),
-            SizedBox(width: 40.w), // Khoảng cách cho FloatingActionButton
-            _buildNavItem(
-              icon: Icons.people,
-              label: 'Cộng đồng',
-              index: 2,
-              isActive: controller.currentIndex == 2,
+            SizedBox(width: 56.w), // Khoảng cách cho FloatingActionButton
+            Expanded(
+              child: _buildNavItem(
+                icon: Icons.people,
+                label: 'Cộng đồng',
+                index: 2,
+                isActive: controller.currentIndex == 2,
+              ),
             ),
-            _buildNavItem(
-              icon: Icons.person,
-              label: 'Hồ sơ',
-              index: 3,
-              isActive: controller.currentIndex == 3,
+            Expanded(
+              child: _buildNavItem(
+                icon: Icons.person,
+                label: 'Hồ sơ',
+                index: 3,
+                isActive: controller.currentIndex == 3,
+              ),
             ),
           ],
         ),
@@ -97,25 +106,31 @@ class HomeView extends GetView<HomeController> {
     required int index,
     required bool isActive,
   }) {
-    return GestureDetector(
+    return InkWell(
       onTap: () => controller.changeTab(index),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 24.sp,
-            color: isActive ? const Color(0xFF1CB0F6) : Colors.grey,
-          ),
-          SizedBox(height: 4.h),
-          Text(
-            label,
-            style: TextStyle(
+      borderRadius: BorderRadius.circular(12.r),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 24.sp,
               color: isActive ? const Color(0xFF1CB0F6) : Colors.grey,
-              fontSize: 12.sp,
             ),
-          ),
-        ],
+            SizedBox(height: 2.h),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: isActive ? const Color(0xFF1CB0F6) : Colors.grey,
+                fontSize: 11.sp,
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

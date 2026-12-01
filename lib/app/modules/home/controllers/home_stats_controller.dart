@@ -53,22 +53,43 @@ class HomeStatsController extends GetxController {
         return;
       }
 
-      await _ensureUserExists(uid, email, fbUser);
+      try {
+        await _ensureUserExists(uid, email, fbUser);
+      } catch (e) {
+        Get.log('HomeStatsController._ensureUserExists ignored: $e');
+      }
+
       _userSub?.cancel();
-      _userSub = _firestoreService.watchUserById(uid).listen((doc) {
-        user.value = doc;
-      });
+      _userSub = _firestoreService.watchUserById(uid).listen(
+        (doc) {
+          user.value = doc;
+        },
+        onError: (e) {
+          Get.log('HomeStatsController.watchUserById error: $e');
+        },
+      );
 
       _notificationSub?.cancel();
       _notificationSub =
-          _firestoreService.watchUnreadNotifications(uid).listen((count) {
-        unreadNotifications.value = count;
-      });
-
-      streak.value = await _dailyProgressService.calculateStreak(
-        userId: uid,
+          _firestoreService.watchUnreadNotifications(uid).listen(
+        (count) {
+          unreadNotifications.value = count;
+        },
+        onError: (e) {
+          Get.log('HomeStatsController.watchUnreadNotifications error: $e');
+        },
       );
+
+      try {
+        streak.value = await _dailyProgressService.calculateStreak(
+          userId: uid,
+        );
+      } catch (e) {
+        Get.log('HomeStatsController.calculateStreak error: $e');
+      }
       Get.log('HomeStatsController.load done');
+    } catch (e) {
+      Get.log('HomeStatsController.load error: $e');
     } finally {
       isLoading.value = false;
     }

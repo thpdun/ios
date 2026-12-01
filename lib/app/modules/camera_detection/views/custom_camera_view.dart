@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -64,19 +65,33 @@ class _CustomCameraViewState extends State<CustomCameraView> {
     final previousController = _controller;
     final newController = CameraController(
       selectedCamera,
-      ResolutionPreset.high,
+      ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.jpeg,
+      imageFormatGroup:
+          Platform.isIOS ? ImageFormatGroup.bgra8888 : ImageFormatGroup.jpeg,
     );
 
     try {
       await newController.initialize();
 
-      final minZoom = await newController.getMinZoomLevel();
-      final maxZoom = await newController.getMaxZoomLevel();
+      double minZoom = 1.0;
+      double maxZoom = 1.0;
+      try {
+        minZoom = await newController.getMinZoomLevel();
+        maxZoom = await newController.getMaxZoomLevel();
+      } catch (_) {}
 
-      await newController.setFlashMode(FlashMode.off);
-      await newController.setZoomLevel(minZoom);
+      try {
+        await newController.setFlashMode(FlashMode.off);
+      } catch (_) {}
+      try {
+        await newController.setZoomLevel(minZoom);
+      } catch (_) {}
+
+      if (!mounted) {
+        await newController.dispose();
+        return;
+      }
 
       setState(() {
         _controller = newController;
@@ -89,6 +104,7 @@ class _CustomCameraViewState extends State<CustomCameraView> {
       });
     } catch (e) {
       await newController.dispose();
+      if (!mounted) return;
       if (previousController != null && previousController.value.isInitialized) {
         setState(() {
           _controller = previousController;
@@ -130,10 +146,14 @@ class _CustomCameraViewState extends State<CustomCameraView> {
     });
 
     try {
-      // Phát âm thanh khi bấm nút chụp
-      _playShutterSound();
       final XFile picture = await _controller!.takePicture();
-      Get.back(result: picture.path);
+      if (!Platform.isIOS) {
+        // Trên iOS, hệ điều hành đã tự phát âm thanh chụp; phát AudioPlayer song song dễ xung đột AVAudioSession
+        _playShutterSound();
+      }
+      if (mounted) {
+        Get.back(result: picture.path);
+      }
     } catch (e) {
       Get.snackbar('Lỗi', 'Không thể chụp ảnh: $e');
     } finally {
@@ -247,14 +267,13 @@ class _CustomCameraViewState extends State<CustomCameraView> {
         ),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
-              child: Column(
-                children: [
-                  Container(
-                    margin: EdgeInsets.only(bottom: 20.h),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+            child: Column(
+              children: [
+                Container(
+                  margin: EdgeInsets.only(bottom: 16.h),
                     padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -320,12 +339,11 @@ class _CustomCameraViewState extends State<CustomCameraView> {
                     ),
                   ),
                   _buildCameraSurface(),
-                  SizedBox(height: 60.h),
+                  SizedBox(height: 28.h),
                   _buildBottomControls(),
                 ],
               ),
             ),
-          ],
         ),
       ),
     );

@@ -380,4 +380,131 @@ class VocabularyService extends GetxService {
       return false;
     }
   }
+
+  /// Tự động nạp 24 từ vựng mẫu (4 chủ đề) vào Realm local nếu kho từ đang trống
+  /// để các chức năng Học từ mới, Ôn tập, Flashcard và Thư viện hoạt động ngay lập tức.
+  Future<void> ensureStarterVocabulary({String? userId}) async {
+    try {
+      final realm = _realmService.realm;
+      if (realm == null) return;
+
+      final now = DateTime.now();
+
+      final starterCategories = <Map<String, dynamic>>[
+        {'id': 'cat_objects', 'name': 'Đồ vật', 'icon': '📦', 'order': 0},
+        {'id': 'cat_tech', 'name': 'Công nghệ', 'icon': '💻', 'order': 1},
+        {'id': 'cat_food', 'name': 'Thực phẩm', 'icon': '🍱', 'order': 2},
+        {'id': 'cat_animals', 'name': 'Động vật', 'icon': '🐶', 'order': 3},
+      ];
+
+      final starterWords = <Map<String, String>>[
+        // Đồ vật
+        {'id': 'seed_book', 'word': 'book', 'ipa': '/bʊk/', 'vi': 'quyển sách', 'en': 'I read an English book every evening.', 'cat': 'Đồ vật'},
+        {'id': 'seed_bottle', 'word': 'bottle', 'ipa': '/ˈbɒt.əl/', 'vi': 'chai nước', 'en': 'Please bring a water bottle to class.', 'cat': 'Đồ vật'},
+        {'id': 'seed_cup', 'word': 'cup', 'ipa': '/kʌp/', 'vi': 'cái cốc / tách', 'en': 'She drinks a cup of coffee every morning.', 'cat': 'Đồ vật'},
+        {'id': 'seed_chair', 'word': 'chair', 'ipa': '/tʃeər/', 'vi': 'cái ghế', 'en': 'Please take a seat on this chair.', 'cat': 'Đồ vật'},
+        {'id': 'seed_backpack', 'word': 'backpack', 'ipa': '/ˈbæk.pæk/', 'vi': 'ba lô', 'en': 'My laptop is inside my backpack.', 'cat': 'Đồ vật'},
+        {'id': 'seed_clock', 'word': 'clock', 'ipa': '/klɒk/', 'vi': 'đồng hồ', 'en': 'The clock on the wall shows nine o’clock.', 'cat': 'Đồ vật'},
+        // Công nghệ
+        {'id': 'seed_laptop', 'word': 'laptop', 'ipa': '/ˈlæp.tɒp/', 'vi': 'máy tính xách tay', 'en': 'I use my laptop to study English daily.', 'cat': 'Công nghệ'},
+        {'id': 'seed_phone', 'word': 'phone', 'ipa': '/fəʊn/', 'vi': 'điện thoại', 'en': 'SnapLingua helps you learn words on your phone.', 'cat': 'Công nghệ'},
+        {'id': 'seed_keyboard', 'word': 'keyboard', 'ipa': '/ˈkiː.bɔːd/', 'vi': 'bàn phím', 'en': 'This mechanical keyboard feels great to type on.', 'cat': 'Công nghệ'},
+        {'id': 'seed_mouse', 'word': 'mouse', 'ipa': '/maʊs/', 'vi': 'chuột máy tính', 'en': 'Move the mouse to click the button.', 'cat': 'Công nghệ'},
+        {'id': 'seed_camera', 'word': 'camera', 'ipa': '/ˈkæm.rə/', 'vi': 'máy ảnh', 'en': 'Point the camera at an object to learn its name.', 'cat': 'Công nghệ'},
+        {'id': 'seed_screen', 'word': 'screen', 'ipa': '/skriːn/', 'vi': 'màn hình', 'en': 'The screen is bright and easy to read.', 'cat': 'Công nghệ'},
+        // Thực phẩm
+        {'id': 'seed_apple', 'word': 'apple', 'ipa': '/ˈæp.əl/', 'vi': 'quả táo', 'en': 'An apple a day keeps the doctor away.', 'cat': 'Thực phẩm'},
+        {'id': 'seed_banana', 'word': 'banana', 'ipa': '/bəˈnɑː.nə/', 'vi': 'quả chuối', 'en': 'He ate a banana before going to the gym.', 'cat': 'Thực phẩm'},
+        {'id': 'seed_orange', 'word': 'orange', 'ipa': '/ˈɒr.ɪndʒ/', 'vi': 'quả cam', 'en': 'Fresh orange juice is rich in vitamin C.', 'cat': 'Thực phẩm'},
+        {'id': 'seed_coffee', 'word': 'coffee', 'ipa': '/ˈkɒf.i/', 'vi': 'cà phê', 'en': 'Would you like iced coffee or hot tea?', 'cat': 'Thực phẩm'},
+        {'id': 'seed_bread', 'word': 'bread', 'ipa': '/bred/', 'vi': 'bánh mì', 'en': 'Vietnamese bread is famous around the world.', 'cat': 'Thực phẩm'},
+        {'id': 'seed_cake', 'word': 'cake', 'ipa': '/keɪk/', 'vi': 'bánh ngọt', 'en': 'We bought a birthday cake for our friend.', 'cat': 'Thực phẩm'},
+        // Động vật
+        {'id': 'seed_cat', 'word': 'cat', 'ipa': '/kæt/', 'vi': 'con mèo', 'en': 'The little cat is sleeping on the sofa.', 'cat': 'Động vật'},
+        {'id': 'seed_dog', 'word': 'dog', 'ipa': '/dɒɡ/', 'vi': 'con chó', 'en': 'Her dog loves running in the park.', 'cat': 'Động vật'},
+        {'id': 'seed_bird', 'word': 'bird', 'ipa': '/bɜːd/', 'vi': 'con chim', 'en': 'A colorful bird is singing outside the window.', 'cat': 'Động vật'},
+        {'id': 'seed_fish', 'word': 'fish', 'ipa': '/fɪʃ/', 'vi': 'con cá', 'en': 'Many bright fish swim in the clear water.', 'cat': 'Động vật'},
+        {'id': 'seed_penguin', 'word': 'penguin', 'ipa': '/ˈpeŋ.ɡwɪn/', 'vi': 'chim cánh cụt', 'en': 'The penguin is the friendly mascot of SnapLingua.', 'cat': 'Động vật'},
+        {'id': 'seed_rabbit', 'word': 'rabbit', 'ipa': '/ˈræb.ɪt/', 'vi': 'con thỏ', 'en': 'A white rabbit hopped across the garden.', 'cat': 'Động vật'},
+      ];
+
+      final hasVocab = realm.all<Vocabulary>().isNotEmpty;
+      if (!hasVocab) {
+        realm.write(() {
+          for (final c in starterCategories) {
+            final name = c['name'] as String;
+            if (realm.query<Category>('name == \$0', [name]).isEmpty) {
+              realm.add(Category(
+                c['id'] as String,
+                name,
+                c['order'] as int,
+                true,
+                now,
+                iconUrl: c['icon'] as String,
+              ));
+            }
+          }
+
+          for (final w in starterWords) {
+            final id = w['id']!;
+            if (realm.find<Vocabulary>(id) == null) {
+              realm.add(Vocabulary(
+                id,
+                w['word']!,
+                w['vi']!,
+                'easy',
+                w['cat']!,
+                1,
+                true,
+                now,
+                pronunciation: w['ipa'],
+                phonetic: w['ipa'],
+                translation: w['vi'],
+                example: w['en'],
+                updatedAt: now,
+              ));
+            }
+          }
+        });
+        print('✅ Seeded ${starterWords.length} starter vocabulary words in Realm');
+      }
+
+      final uid = (userId ?? '').trim();
+      if (uid.isNotEmpty) {
+        final userCount = realm.query<UserVocabulary>('userId == \$0', [uid]).length;
+        if (userCount == 0) {
+          final allActive = realm.all<Vocabulary>().where((v) => v.isActive).toList();
+          realm.write(() {
+            for (var i = 0; i < allActive.length; i++) {
+              final v = allActive[i];
+              // Đánh dấu 8 từ đầu là statusLearning để nút "Ôn tập ngay" dùng được liền;
+              // các từ còn lại là statusNotStarted cho nút "Học từ mới".
+              final initialStatus = i < 8 ? statusLearning : statusNotStarted;
+              realm.add(UserVocabulary(
+                'uv_${uid}_${v.id}',
+                uid,
+                v.id,
+                i < 8 ? 1 : 0,
+                i < 8 ? 1 : 0,
+                2.5,
+                1,
+                i < 8 ? 1 : 0,
+                0,
+                false,
+                false,
+                initialStatus,
+                now,
+                nextReviewDate: now,
+                lastReviewedAt: i < 8 ? now : null,
+                updatedAt: now,
+              ));
+            }
+          });
+          print('✅ Linked ${allActive.length} starter words for user $uid');
+        }
+      }
+    } catch (e) {
+      print('⚠️ ensureStarterVocabulary error: $e');
+    }
+  }
 }

@@ -248,6 +248,13 @@ class ReviewController extends GetxController {
     final userId = authService.isLoggedIn ? authService.currentUserId : '';
     final isUserLoggedIn = authService.isLoggedIn && userId.isNotEmpty;
 
+    // Tự động nạp bộ từ vựng mẫu nếu kho local đang trống để demo mượt ngay
+    if (Get.isRegistered<VocabularyService>()) {
+      await VocabularyService.to.ensureStarterVocabulary(
+        userId: isUserLoggedIn ? userId : null,
+      );
+    }
+
     final categoryResults = realmInstance.all<Category>();
     final Map<String, Category> categoryByName = {
       for (final category in categoryResults) category.name: category,

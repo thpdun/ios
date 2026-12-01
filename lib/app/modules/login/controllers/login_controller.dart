@@ -244,7 +244,11 @@ class LoginController extends GetxController {
       preloadTasks.add(Get.find<ProfileController>().loadProfile());
     }
 
-    await Future.wait(preloadTasks);
+    try {
+      await Future.wait(preloadTasks);
+    } catch (e) {
+      Get.log('Preload warning (non-fatal): $e');
+    }
 
     // Set default tab to home
     homeController.changeTab(0);

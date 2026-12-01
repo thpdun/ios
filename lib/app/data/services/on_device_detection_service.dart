@@ -5,46 +5,45 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
-/// On-device YOLO detector using a TFLite model packaged in assets.
-///
-/// Expectations:
-/// - Model file: YOLO11n float32 TFLite model at `assets/ml_models/yolo11n_float32.tflite`
-/// - Label file: COCO class names at `assets/ml_models/labels.txt`
-/// - Model output shape: `[1, N, 84]` (cx, cy, w, h, obj, class scores...)
-/// Adjust constants below if your export differs.
+/// On-device YOLO detector using TFLite models packaged in assets/ml_models/.
 class OnDeviceDetectionService {
   OnDeviceDetectionService._();
   static final OnDeviceDetectionService instance = OnDeviceDetectionService._();
 
-  // Try the preferred YOLO11n float32 first, then fall back to float16, then older YOLOv8.
   static const _modelCandidates = [
     'assets/ml_models/yolo11n_float32.tflite',
-    'assets/ml_models/yolo11n_float16.tflite',
     'assets/ml_models/yolov8n_float32.tflite',
+    'assets/ml_models/yolo11n_float16.tflite',
+    'assets/ml_models/yolov8n_float16.tflite',
   ];
   static const _labelsAsset = 'assets/ml_models/labels.txt';
-  static const _confidenceThreshold = 0.35;
+  static const _confidenceThreshold = 0.25;
   static const _iouThreshold = 0.45;
 
   Interpreter? _interpreter;
   List<String>? _labels;
   String? _loadedModelAsset;
 
+  String? get loadedModelAsset => _loadedModelAsset;
+
   Future<void> _ensureLoaded() async {
     if (_interpreter != null && _labels != null) return;
 
-    // Load labels first (always available)
     _labels ??= await _loadLabels();
 
-    // Try to load the first available model in priority order.
     for (final candidate in _modelCandidates) {
       final exists = await _assetExists(candidate);
       if (!exists) continue;
       try {
         final modelBytes = await rootBundle.load(candidate);
-        _interpreter ??= Interpreter.fromBuffer(modelBytes.buffer.asUint8List());
+        final bytes = modelBytes.buffer.asUint8List(
+          modelBytes.offsetInBytes,
+          modelBytes.lengthInBytes,
+        );
+        _interpreter = Interpreter.fromBuffer(bytes);
         _loadedModelAsset = candidate;
         print('✅ YOLO TFLite model loaded: $candidate');
         break;
@@ -54,7 +53,7 @@ class OnDeviceDetectionService {
     }
 
     if (_interpreter == null) {
-      print('⚠️ No TFLite model loaded (demo mode). Add assets/ml_models/yolo11n_float32.tflite');
+      print('⚠️ No TFLite model loaded (falling back to demo detections)');
     }
   }
 
@@ -62,18 +61,18 @@ class OnDeviceDetectionService {
     try {
       if (await _assetExists(_labelsAsset)) {
         final raw = await rootBundle.loadString(_labelsAsset);
-        return raw
+        final parsed = raw
             .split('\n')
             .map((e) => e.trim())
             .where((e) => e.isNotEmpty)
             .toList(growable: false);
+        if (parsed.isNotEmpty) return parsed;
       }
     } catch (e) {
       print('⚠️ Could not load labels file: $e');
     }
 
-    // Fallback to COCO labels
-    return [
+    return const [
       'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train',
       'truck', 'boat', 'traffic light', 'fire hydrant', 'stop sign',
       'parking meter', 'bench', 'bird', 'cat', 'dog', 'horse', 'sheep',
@@ -86,7 +85,7 @@ class OnDeviceDetectionService {
       'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv',
       'laptop', 'mouse', 'remote', 'keyboard', 'cell phone', 'microwave',
       'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock', 'vase',
-      'scissors', 'teddy bear', 'hair drier', 'toothbrush'
+      'scissors', 'teddy bear', 'hair drier', 'toothbrush',
     ];
   }
 
@@ -102,7 +101,6 @@ class OnDeviceDetectionService {
   Future<DetectionResult> detect(File imageFile) async {
     await _ensureLoaded();
 
-    // If no interpreter loaded, use demo mode
     if (_interpreter == null) {
       print('🎭 OnDevice detector using demo mode (no TFLite model loaded)');
       return DetectionResult(
@@ -112,31 +110,23 @@ class OnDeviceDetectionService {
     }
 
     final interpreter = _interpreter!;
-
     final imageBytes = await imageFile.readAsBytes();
-    final decoded = img.decodeImage(imageBytes);
-    if (decoded == null) {
+    final rawDecoded = img.decodeImage(imageBytes);
+    if (rawDecoded == null) {
       throw Exception('Không thể đọc ảnh');
     }
+    final decoded = img.bakeOrientation(rawDecoded);
 
-    // Read the model's expected input shape (usually [1, h, w, 3])
     final inputTensor = interpreter.getInputTensor(0);
     final inputShape = inputTensor.shape;
-    if (inputShape.length != 4 || inputShape.last != 3) {
+    if (inputShape.length != 4) {
       throw Exception('Model input shape không hợp lệ: $inputShape');
     }
-    final inputHeight = inputShape[1];
-    final inputWidth = inputShape[2];
 
-    try {
-      final outputTensorInfo = interpreter.getOutputTensor(0);
-      print('🔍 Input tensor shape: $inputShape');
-      print('🔍 Output tensor shape: ${outputTensorInfo.shape}');
-    } catch (e) {
-      print('⚠️ Could not get tensor info: $e');
-    }
+    final bool isNchw = inputShape[1] == 3 && inputShape[3] != 3;
+    final int inputHeight = isNchw ? inputShape[2] : inputShape[1];
+    final int inputWidth = isNchw ? inputShape[3] : inputShape[2];
 
-    // Resize the input tensor to the model's expected NHWC shape
     try {
       interpreter.resizeInputTensor(0, inputShape);
       interpreter.allocateTensors();
@@ -144,10 +134,10 @@ class OnDeviceDetectionService {
       print('⚠️ Could not resize/allocate tensors, using current shape: $e');
     }
 
-    // Preprocess image into NHWC list [1, H, W, 3] (float32)
-    final inputBuffer = _preprocess(decoded, inputWidth, inputHeight);
+    final inputBuffer = isNchw
+        ? _preprocessNchw(decoded, inputWidth, inputHeight)
+        : _preprocessNhwc(decoded, inputWidth, inputHeight);
 
-    // Get output shape and allocate buffer
     final outputShape = interpreter.getOutputTensor(0).shape;
     final outputBuffer = List.generate(
       outputShape[0],
@@ -157,11 +147,10 @@ class OnDeviceDetectionService {
       ),
     );
 
-    // Run inference
     interpreter.run(inputBuffer, outputBuffer);
 
     final detections = _postProcess(
-      _flattenOutput(outputBuffer),
+      outputBuffer,
       outputShape,
       decoded.width,
       decoded.height,
@@ -169,40 +158,21 @@ class OnDeviceDetectionService {
       inputHeight,
     );
 
+    final annotatedPath = await _drawAnnotations(decoded, detections) ?? imageFile.path;
+
     return DetectionResult(
       detections: detections,
-      annotatedImagePath: imageFile.path,
+      annotatedImagePath: annotatedPath,
     );
   }
 
-  /// Flatten model output [1, C, N] -> Float32List of length C*N.
-  Float32List _flattenOutput(List<List<List<double>>> output) {
-    // Convert from [1, channels, numDetections] to a flat list ordered by
-    // detection, so each detection occupies a contiguous slice of `channels`.
-    final batch = output.first;
-    if (batch.isEmpty) return Float32List(0);
-
-    final channels = batch.length;
-    final numDetections = batch.first.length;
-    final flat = List<double>.filled(channels * numDetections, 0.0);
-
-    for (var det = 0; det < numDetections; det++) {
-      final base = det * channels;
-      for (var c = 0; c < channels; c++) {
-        flat[base + c] = batch[c][det];
-      }
-    }
-    return Float32List.fromList(flat);
-  }
-
-  /// Converts image to NHWC float32 list matching TFLite input shape.
-  List<List<List<List<double>>>> _preprocess(
+  /// NHWC float32 [1, H, W, 3]
+  List<List<List<List<double>>>> _preprocessNhwc(
     img.Image image,
     int targetWidth,
     int targetHeight,
   ) {
-    final resized =
-        img.copyResize(image, width: targetWidth, height: targetHeight);
+    final resized = img.copyResize(image, width: targetWidth, height: targetHeight);
 
     return List.generate(
       1,
@@ -223,69 +193,116 @@ class OnDeviceDetectionService {
     );
   }
 
+  /// NCHW float32 [1, 3, H, W]
+  List<List<List<List<double>>>> _preprocessNchw(
+    img.Image image,
+    int targetWidth,
+    int targetHeight,
+  ) {
+    final resized = img.copyResize(image, width: targetWidth, height: targetHeight);
+
+    return [
+      [
+        List.generate(
+          targetHeight,
+          (y) => List.generate(targetWidth, (x) => resized.getPixel(x, y).r / 255.0),
+        ),
+        List.generate(
+          targetHeight,
+          (y) => List.generate(targetWidth, (x) => resized.getPixel(x, y).g / 255.0),
+        ),
+        List.generate(
+          targetHeight,
+          (y) => List.generate(targetWidth, (x) => resized.getPixel(x, y).b / 255.0),
+        ),
+      ],
+    ];
+  }
+
   List<Detection> _postProcess(
-    Float32List output,
+    List<List<List<double>>> outputBuffer,
     List<int> shape,
     int originalWidth,
     int originalHeight,
     int inputWidth,
     int inputHeight,
   ) {
-    print('🔍 Processing output shape: $shape');
-    print('🔍 Output data length: ${output.length}');
+    if (shape.length != 3 || outputBuffer.isEmpty) return const [];
 
-    final labels = _labels ?? [];
-    final scaleX = originalWidth / inputWidth;
-    final scaleY = originalHeight / inputHeight;
-
+    final labels = _labels ?? const [];
+    final batch = outputBuffer.first;
+    final dim1 = shape[1];
+    final dim2 = shape[2];
     final candidates = <Detection>[];
 
-    // Handle different YOLOv8 output formats
-    if (shape.length == 3) {
-      // Format: [1, num_detections, 84] or [1, 84, num_detections]
-      final numDetections = shape[1] > shape[2] ? shape[1] : shape[2];
-      final featuresPerDetection = shape[1] < shape[2] ? shape[1] : shape[2];
+    // Case 1: End-to-end NMS-baked format [1, N, 6] => [x1, y1, x2, y2, conf, class_id]
+    if (dim2 == 6) {
+      for (var i = 0; i < dim1; i++) {
+        final row = batch[i];
+        final score = row[4];
+        if (score < _confidenceThreshold) continue;
+        final classId = row[5].round();
+        if (classId < 0 || classId >= labels.length) continue;
 
-      print('🔍 Detected $numDetections detections with $featuresPerDetection features each');
-
-      // YOLOv8 format: [x_center, y_center, width, height, class_scores...]
-      for (var i = 0; i < numDetections; i++) {
-        var base = i * featuresPerDetection;
-        if (base + 4 >= output.length) break;
-
-        // Extract bbox coordinates (normalized 0-640)
-        final cx = output[base + 0];
-        final cy = output[base + 1];
-        final w = output[base + 2];
-        final h = output[base + 3];
-
-        // Find best class from remaining features (classes 4-83 = 80 classes)
-        var bestScore = 0.0;
-        var bestClass = -1;
-        for (var c = 4; c < featuresPerDetection && c < base + featuresPerDetection; c++) {
-          if (base + c >= output.length) break;
-          final classScore = output[base + c];
-          if (classScore > bestScore) {
-            bestScore = classScore;
-            bestClass = c - 4; // Adjust for 0-based indexing
-          }
-        }
-
-        if (bestScore < _confidenceThreshold || bestClass < 0) continue;
-
-        final rect = _convertToRect(cx, cy, w, h, scaleX, scaleY);
-        final label = (bestClass >= 0 && bestClass < labels.length)
-            ? labels[bestClass]
-            : 'object_$bestClass';
+        final isNormalized = row[2] <= 2.0 && row[3] <= 2.0;
+        final sx = isNormalized ? originalWidth.toDouble() : originalWidth / inputWidth;
+        final sy = isNormalized ? originalHeight.toDouble() : originalHeight / inputHeight;
         candidates.add(Detection(
-          label: label,
-          confidence: bestScore,
-          rect: rect,
+          label: labels[classId],
+          confidence: score,
+          rect: Rect(
+            left: (row[0] * sx).clamp(0.0, originalWidth.toDouble()),
+            top: (row[1] * sy).clamp(0.0, originalHeight.toDouble()),
+            right: (row[2] * sx).clamp(0.0, originalWidth.toDouble()),
+            bottom: (row[3] * sy).clamp(0.0, originalHeight.toDouble()),
+          ),
         ));
       }
+      return _nonMaxSuppression(candidates);
     }
 
-    print('🔍 Found ${candidates.length} candidate detections');
+    // Case 2: Standard Ultralytics YOLOv8 / YOLO11 output:
+    // either [1, 84, 8400] (channelsFirst = true) or [1, 8400, 84] (channelsFirst = false)
+    final bool channelsFirst = dim1 < dim2;
+    final int numDetections = channelsFirst ? dim2 : dim1;
+    final int features = channelsFirst ? dim1 : dim2;
+
+    if (features < 5) return const [];
+
+    for (var i = 0; i < numDetections; i++) {
+      final double cx = channelsFirst ? batch[0][i] : batch[i][0];
+      final double cy = channelsFirst ? batch[1][i] : batch[i][1];
+      final double w = channelsFirst ? batch[2][i] : batch[i][2];
+      final double h = channelsFirst ? batch[3][i] : batch[i][3];
+
+      var bestScore = 0.0;
+      var bestClass = -1;
+      for (var c = 4; c < features; c++) {
+        final score = channelsFirst ? batch[c][i] : batch[i][c];
+        if (score > bestScore) {
+          bestScore = score;
+          bestClass = c - 4;
+        }
+      }
+
+      if (bestScore < _confidenceThreshold || bestClass < 0) continue;
+
+      final bool isNormalized = w <= 2.0 && h <= 2.0 && cx <= 2.0 && cy <= 2.0;
+      final double sx = isNormalized ? originalWidth.toDouble() : originalWidth / inputWidth;
+      final double sy = isNormalized ? originalHeight.toDouble() : originalHeight / inputHeight;
+
+      final rect = _convertToRect(cx, cy, w, h, sx, sy, originalWidth, originalHeight);
+      final label = (bestClass >= 0 && bestClass < labels.length)
+          ? labels[bestClass]
+          : 'object_$bestClass';
+      candidates.add(Detection(
+        label: label,
+        confidence: bestScore,
+        rect: rect,
+      ));
+    }
+
+    print('🔍 YOLO on-device found ${candidates.length} candidates');
     return _nonMaxSuppression(candidates);
   }
 
@@ -296,17 +313,74 @@ class OnDeviceDetectionService {
     double h,
     double scaleX,
     double scaleY,
+    int maxW,
+    int maxH,
   ) {
-    final left = (cx - w / 2) * scaleX;
-    final top = (cy - h / 2) * scaleY;
-    final right = (cx + w / 2) * scaleX;
-    final bottom = (cy + h / 2) * scaleY;
-    return Rect(
-      left: left,
-      top: top,
-      right: right,
-      bottom: bottom,
-    );
+    final left = ((cx - w / 2) * scaleX).clamp(0.0, maxW.toDouble());
+    final top = ((cy - h / 2) * scaleY).clamp(0.0, maxH.toDouble());
+    final right = ((cx + w / 2) * scaleX).clamp(0.0, maxW.toDouble());
+    final bottom = ((cy + h / 2) * scaleY).clamp(0.0, maxH.toDouble());
+    return Rect(left: left, top: top, right: right, bottom: bottom);
+  }
+
+  Future<String?> _drawAnnotations(
+    img.Image source,
+    List<Detection> detections,
+  ) async {
+    if (detections.isEmpty) return null;
+    try {
+      final canvas = img.Image.from(source);
+      final boxColor = img.ColorRgb8(28, 176, 246);
+      final textColor = img.ColorRgb8(255, 255, 255);
+      final thickness = max(2, (min(canvas.width, canvas.height) / 160).round());
+
+      for (final d in detections.take(10)) {
+        final x1 = d.rect.left.round().clamp(0, canvas.width - 1);
+        final y1 = d.rect.top.round().clamp(0, canvas.height - 1);
+        final x2 = d.rect.right.round().clamp(0, canvas.width - 1);
+        final y2 = d.rect.bottom.round().clamp(0, canvas.height - 1);
+        if (x2 <= x1 || y2 <= y1) continue;
+
+        img.drawRect(
+          canvas,
+          x1: x1,
+          y1: y1,
+          x2: x2,
+          y2: y2,
+          color: boxColor,
+          thickness: thickness,
+        );
+
+        final text = '${d.label} ${(d.confidence * 100).round()}%';
+        final labelTop = max(0, y1 - 28);
+        final labelRight = min(canvas.width - 1, x1 + text.length * 13 + 12);
+        img.fillRect(
+          canvas,
+          x1: x1,
+          y1: labelTop,
+          x2: labelRight,
+          y2: min(canvas.height - 1, labelTop + 26),
+          color: boxColor,
+        );
+        img.drawString(
+          canvas,
+          text,
+          font: img.arial24,
+          x: x1 + 6,
+          y: labelTop + 2,
+          color: textColor,
+        );
+      }
+
+      final tempDir = await getTemporaryDirectory();
+      final outPath =
+          '${tempDir.path}/detected_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await File(outPath).writeAsBytes(img.encodeJpg(canvas, quality: 88));
+      return outPath;
+    } catch (e) {
+      print('⚠️ Could not draw bounding boxes: $e');
+      return null;
+    }
   }
 
   List<Detection> _nonMaxSuppression(List<Detection> detections) {
@@ -340,28 +414,27 @@ class OnDeviceDetectionService {
     return intersectArea / unionArea;
   }
 
-  /// Demo detections for testing when model is not available
   List<Detection> _getDemoDetections() {
     return [
       Detection(
         label: 'person',
         confidence: 0.85,
-        rect: Rect(left: 100, top: 100, right: 200, bottom: 200),
+        rect: const Rect(left: 100, top: 100, right: 200, bottom: 200),
       ),
       Detection(
         label: 'chair',
         confidence: 0.75,
-        rect: Rect(left: 250, top: 150, right: 350, bottom: 250),
+        rect: const Rect(left: 250, top: 150, right: 350, bottom: 250),
       ),
       Detection(
         label: 'laptop',
         confidence: 0.65,
-        rect: Rect(left: 400, top: 200, right: 500, bottom: 300),
+        rect: const Rect(left: 400, top: 200, right: 500, bottom: 300),
       ),
       Detection(
         label: 'book',
         confidence: 0.60,
-        rect: Rect(left: 150, top: 300, right: 250, bottom: 400),
+        rect: const Rect(left: 150, top: 300, right: 250, bottom: 400),
       ),
     ];
   }

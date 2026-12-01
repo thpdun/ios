@@ -292,6 +292,8 @@ class LearningTabView extends GetView<HomeStatsController> {
 
   Future<List<LearningWord>> _buildNewLearningDeck(int takeCount) async {
     final vocabService = Get.find<VocabularyService>();
+    final uid = Get.isRegistered<AuthService>() ? AuthService.to.currentUserId : '';
+    await vocabService.ensureStarterVocabulary(userId: uid.isNotEmpty ? uid : null);
     final all = await vocabService.getAllVocabulary();
     if (all.isEmpty) return const [];
 
