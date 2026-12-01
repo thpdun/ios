@@ -80,30 +80,52 @@ class ServiceBinding extends Bindings {
 class DatabaseInitializer {
   static Future<void> initialize() async {
     try {
-      // Initialize Firebase first - this is critical for other services
-      await _initializeFirebase();
+      // Initialize Firebase first
+      try {
+        await _initializeFirebase().timeout(const Duration(seconds: 8));
+      } catch (e) {
+        debugPrint('Firebase init warning (non-fatal): $e');
+      }
 
       // Initialize service binding after Firebase is ready
       ServiceBinding().dependencies();
 
-      // Initialize push notifications and load notification settings so the
-      // notification screen can immediately register the device and show
-      // current state.
+      // Wait for local Realm and Auth services first
+      try {
+        await Get.find<RealmService>().onInit().timeout(const Duration(seconds: 6));
+      } catch (e) {
+        debugPrint('Realm init warning (non-fatal): $e');
+      }
+
+      try {
+        await Get.find<AuthService>().onInit().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('Auth init warning (non-fatal): $e');
+      }
+
+      // Non-critical cloud/notification services: never block or crash app startup
       if (Get.isRegistered<PushNotificationService>()) {
-        await Get.find<PushNotificationService>().init();
+        try {
+          await Get.find<PushNotificationService>()
+              .init()
+              .timeout(const Duration(seconds: 4));
+        } catch (e) {
+          debugPrint('PushNotification init skipped: $e');
+        }
       }
       if (Get.isRegistered<NotificationSettingsService>()) {
-        await Get.find<NotificationSettingsService>().ensureLoaded();
+        try {
+          await Get.find<NotificationSettingsService>()
+              .ensureLoaded()
+              .timeout(const Duration(seconds: 4));
+        } catch (e) {
+          debugPrint('NotificationSettings load skipped: $e');
+        }
       }
 
-      // Wait for core services to initialize
-      await Get.find<RealmService>().onInit();
-      await Get.find<AuthService>().onInit();
-
-      print('Database services initialized successfully');
+      debugPrint('Database services initialized successfully');
     } catch (e) {
-      print('Database initialization error: $e');
-      rethrow;
+      debugPrint('Database initialization warning (non-fatal): $e');
     }
   }
 

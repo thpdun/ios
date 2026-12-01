@@ -81,6 +81,10 @@ class NotificationSettingsService extends GetxService {
       }
       _hasInitialized = true;
       await _syncSchedule();
+    } catch (e) {
+      debugPrint('NotificationSettings loadSettings fallback (Firestore unavailable): $e');
+      _applyDefaults();
+      _hasInitialized = true;
     } finally {
       isLoading.value = false;
     }

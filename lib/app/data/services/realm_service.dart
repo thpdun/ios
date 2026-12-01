@@ -19,7 +19,7 @@ class RealmService extends GetxService {
   // Increment when you change Realm models and need a migration.
   static const int _schemaVersion = 2;
 
-  late realm_db.Realm _realm;
+  realm_db.Realm? _realm;
   // realm_db.App? _app; // TODO: Uncomment when Atlas is configured
   // realm_db.User? _currentUser; // TODO: Uncomment when Atlas is configured
 
@@ -30,7 +30,7 @@ class RealmService extends GetxService {
   late realm_db.Configuration _config;
 
   // Getter for realm instance
-  realm_db.Realm? get realm => _realm;
+  realm_db.Realm? get realm => (_realm != null && !_realm!.isClosed) ? _realm : null;
 
   /// Static factory method for initialization
   static Future<RealmService> init() async {
@@ -46,6 +46,9 @@ class RealmService extends GetxService {
   }
 
   Future<void> _initializeRealm() async {
+    if (_realm != null && !_realm!.isClosed) {
+      return;
+    }
     try {
       print('Starting Realm initialization with schema version $_schemaVersion');
 
@@ -272,8 +275,11 @@ class RealmService extends GetxService {
         updatedAt: DateTime.now(),
       );
 
-      _realm.write(() {
-        _realm.add(user);
+      final r = _realm;
+      if (r == null) throw Exception('Realm not initialized');
+
+      r.write(() {
+        r.add(user);
       });
 
       return user;
@@ -285,10 +291,12 @@ class RealmService extends GetxService {
 
   Future<void> updateUser(String userId, Map<String, dynamic> updates) async {
     try {
-      final user = _realm.find<User>(userId);
+      final r = _realm;
+      if (r == null) throw Exception('Realm not initialized');
+      final user = r.find<User>(userId);
       if (user == null) throw Exception('User not found');
 
-      _realm.write(() {
+      r.write(() {
         if (updates.containsKey('email')) {
           user.email = updates['email'] as String?;
         }
@@ -318,7 +326,7 @@ class RealmService extends GetxService {
 
   User? getUserById(String userId) {
     try {
-      return _realm.find<User>(userId);
+      return _realm?.find<User>(userId);
     } catch (e) {
       print('Get user by id error: $e');
       return null;
@@ -327,7 +335,9 @@ class RealmService extends GetxService {
 
   User? getUserByEmail({required String email}) {
     try {
-      final results = _realm.query<User>('email == \$0', [email]);
+      final r = _realm;
+      if (r == null) return null;
+      final results = r.query<User>('email == \$0', [email]);
       return results.isNotEmpty ? results.first : null;
     } catch (e) {
       print('Get user by email error: $e');
@@ -347,6 +357,8 @@ class RealmService extends GetxService {
     required String studyTime,
   }) async {
     try {
+      final r = _realm;
+      if (r == null) throw Exception('Realm not initialized');
       final surveyId = DateTime.now().millisecondsSinceEpoch.toString();
 
       final survey = SurveyResponse(
@@ -363,8 +375,8 @@ class RealmService extends GetxService {
         studyTime: studyTime,
       );
 
-      _realm.write(() {
-        _realm.add(survey);
+      r.write(() {
+        r.add(survey);
       });
 
     } catch (e) {
@@ -379,6 +391,8 @@ class RealmService extends GetxService {
     required String resetCode,
   }) async {
     try {
+      final r = _realm;
+      if (r == null) throw Exception('Realm not initialized');
       final resetId = DateTime.now().millisecondsSinceEpoch.toString();
 
       final passwordReset = PasswordReset(
@@ -390,8 +404,8 @@ class RealmService extends GetxService {
         false,
       );
 
-      _realm.write(() {
-        _realm.add(passwordReset);
+      r.write(() {
+        r.add(passwordReset);
       });
     } catch (e) {
       print('Create password reset error: $e');
@@ -403,7 +417,9 @@ class RealmService extends GetxService {
     required String email,
     required String resetCode,
   }) {
-    final results = _realm.query<PasswordReset>(
+    final r = _realm;
+    if (r == null) return null;
+    final results = r.query<PasswordReset>(
       'email == \$0 AND resetCode == \$1 AND isUsed == false AND expiresAt > \$2',
       [email, resetCode, DateTime.now()],
     );
@@ -412,10 +428,12 @@ class RealmService extends GetxService {
 
   Future<void> markPasswordResetAsUsed({required String resetId}) async {
     try {
-      final reset = _realm.find<PasswordReset>(resetId);
+      final r = _realm;
+      if (r == null) throw Exception('Realm not initialized');
+      final reset = r.find<PasswordReset>(resetId);
       if (reset == null) throw Exception('Password reset not found');
 
-      _realm.write(() {
+      r.write(() {
         reset.isUsed = true;
       });
     } catch (e) {
@@ -426,7 +444,7 @@ class RealmService extends GetxService {
 
   @override
   void onClose() {
-    _realm.close();
+    _realm?.close();
     super.onClose();
   }
 }

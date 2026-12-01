@@ -37,7 +37,7 @@ class SplashController extends GetxController {
       _errorMessage.value = '';
 
       // Small delay for splash animation
-      await Future.delayed(const Duration(milliseconds: 3000));
+      await Future.delayed(const Duration(milliseconds: 1200));
 
       // Check first launch
       final isFirstLaunch = await LocalStorageService.isFirstLaunch();
@@ -50,7 +50,11 @@ class SplashController extends GetxController {
       // Check login status
       final isLoggedIn = await LocalStorageService.isLoggedIn();
       if (isLoggedIn) {
-        await _preloadTabs();
+        try {
+          await _preloadTabs().timeout(const Duration(seconds: 4));
+        } catch (e) {
+          Get.log('Splash preload warning (non-fatal): $e');
+        }
         _isNavigating = true;
         Get.offAllNamed(Routes.home);
         return;
