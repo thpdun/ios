@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import '../../../routes/app_pages.dart';
 import '../views/custom_camera_view.dart';
+import '../../../data/services/gemini_vision_service.dart';
 import '../../../data/services/on_device_detection_service.dart';
 
 class CameraDetectionController extends GetxController {
@@ -13,6 +14,7 @@ class CameraDetectionController extends GetxController {
 
   final _image = Rxn<File>();
   final _isLoading = false.obs;
+  final _loadingMessage = 'Đang xử lý & nhận diện vật thể...'.obs;
   final ImagePicker _picker = ImagePicker();
 
   File? get image => _image.value;
@@ -101,7 +103,7 @@ class CameraDetectionController extends GetxController {
       _image.value = croppedFile;
       print('✂️ Đã crop ảnh: $croppedPath');
 
-      await _detectOnDevice();
+      await _detectHybrid();
     } catch (e) {
       _hideLoadingDialog();
       print('❌ Lỗi khi xử lý ảnh: $e');
@@ -111,21 +113,89 @@ class CameraDetectionController extends GetxController {
     }
   }
 
+  Future<bool> _hasInternetForGemini() async {
+    try {
+      final result = await InternetAddress.lookup(
+        'generativelanguage.googleapis.com',
+      ).timeout(const Duration(seconds: 3));
+      return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Hybrid AI detection:
+  /// 1. If Gemini API is enabled, has an API key, and device is online -> use Gemini Vision API.
+  /// 2. Otherwise (offline, no key, or API error) -> seamlessly fall back to on-device YOLO TFLite.
+  Future<void> _detectHybrid() async {
+    if (_image.value == null) {
+      _hideLoadingDialog();
+      return;
+    }
+
+    String? fallbackNotice;
+    final gemini = GeminiVisionService.instance;
+
+    if (gemini.canUseGemini) {
+      final online = await _hasInternetForGemini();
+      if (online) {
+        try {
+          _loadingMessage.value = 'Đang nhận diện với Gemini AI...';
+          final geminiResult = await gemini.detect(_image.value!);
+          if (geminiResult.items.isNotEmpty) {
+            _hideLoadingDialog();
+            print(
+              '✨ Gemini (${geminiResult.modelUsed}) nhận diện được ${geminiResult.words.length} từ: ${geminiResult.words}',
+            );
+            Get.toNamed(
+              Routes.detectionResult,
+              arguments: {
+                'detectedImageUrl': geminiResult.annotatedImagePath,
+                'words': geminiResult.words,
+                'originalImage': _image.value,
+                'preloadedWordData': geminiResult.toPreloadedWordData(),
+                'detectionSource': 'Gemini AI (${geminiResult.modelUsed})',
+                'isGemini': true,
+              },
+            );
+            return;
+          }
+          fallbackNotice =
+              'Gemini không thấy vật thể rõ nét, đã tự chuyển sang YOLO Offline.';
+        } on GeminiVisionException catch (e) {
+          print('⚠️ Gemini Vision thất bại, chuyển sang YOLO Offline: ${e.message}');
+          fallbackNotice = e.isAuthError
+              ? 'Gemini API Key chưa hợp lệ — đang dùng YOLO Offline.'
+              : 'Gemini tạm bận/lỗi mạng — đã tự chuyển sang YOLO Offline.';
+        } catch (e) {
+          print('⚠️ Lỗi Gemini Vision, chuyển sang YOLO Offline: $e');
+          fallbackNotice =
+              'Không gọi được Gemini API — đã tự chuyển sang YOLO Offline.';
+        }
+      } else {
+        fallbackNotice = 'Không có mạng — đang dùng YOLO Offline trên thiết bị.';
+      }
+    }
+
+    await _detectOnDevice(fallbackNotice: fallbackNotice);
+  }
+
   /// Nhận diện trực tiếp trên thiết bị bằng model TFLite đóng gói sẵn (không cần server ngoài)
-  Future<void> _detectOnDevice() async {
+  Future<void> _detectOnDevice({String? fallbackNotice}) async {
     if (_image.value == null) {
       _hideLoadingDialog();
       return;
     }
 
     try {
+      _loadingMessage.value = 'Đang chạy YOLO Offline trên máy...';
       print('⚡ Đang chạy YOLO on-device...');
       final result = await OnDeviceDetectionService.instance.detect(_image.value!);
       _hideLoadingDialog();
 
       if (result.detections.isEmpty) {
         _showError(
-          'Không phát hiện được vật thể quen thuộc nào. Hãy chụp gần, đủ sáng hơn (vd: chai nước, cốc, laptop, điện thoại, sách, ghế...).',
+          'Không phát hiện được vật thể quen thuộc nào. Hãy chụp gần, đủ sáng hơn hoặc bật Gemini AI trong Cài đặt để nhận diện mọi đồ vật.',
         );
         return;
       }
@@ -147,6 +217,9 @@ class CameraDetectionController extends GetxController {
           'detectedImageUrl': result.annotatedImagePath,
           'words': detectedWords.toList(),
           'originalImage': _image.value,
+          'detectionSource': 'YOLO Offline',
+          'isGemini': false,
+          if (fallbackNotice != null) 'fallbackNotice': fallbackNotice,
         },
       );
     } catch (e) {
@@ -157,6 +230,7 @@ class CameraDetectionController extends GetxController {
   }
 
   void _showLoadingDialog(String message) {
+    _loadingMessage.value = message;
     if (Get.isDialogOpen == true) return;
     Get.dialog(
       PopScope(
@@ -175,12 +249,15 @@ class CameraDetectionController extends GetxController {
                 children: [
                   const CircularProgressIndicator(color: Color(0xFF1CB0F6)),
                   const SizedBox(height: 16),
-                  Text(
-                    message,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                  Obx(
+                    () => Text(
+                      _loadingMessage.value,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
                     ),
                   ),
                 ],

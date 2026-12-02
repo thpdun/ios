@@ -2,7 +2,9 @@ import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 
 import '../../../data/services/auth_service.dart';
+import '../../../data/services/gemini_vision_service.dart';
 import '../../../routes/app_pages.dart';
+import '../../camera_detection/widgets/gemini_settings_sheet.dart';
 import '../../profile/controllers/profile_controller.dart';
 import '../../../routes/app_pages.dart' as routes;
 
@@ -12,6 +14,12 @@ class ProfileSettingsController extends GetxController {
 
   final AuthService _authService;
   final RxBool isProcessing = false.obs;
+  final RxBool isGeminiActive = GeminiVisionService.instance.canUseGemini.obs;
+
+  Future<void> openGeminiSettings() async {
+    await GeminiSettingsSheet.show();
+    isGeminiActive.value = GeminiVisionService.instance.canUseGemini;
+  }
 
   void openGoals() {
     Get.toNamed(Routes.profileGoal);

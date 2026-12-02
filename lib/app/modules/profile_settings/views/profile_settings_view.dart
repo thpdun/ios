@@ -53,6 +53,16 @@ class ProfileSettingsView extends GetView<ProfileSettingsController> {
               onTap: controller.openNotifications,
             ),
             SizedBox(height: 14.h),
+            Obx(() {
+              final active = controller.isGeminiActive.value;
+              return _SettingsTile(
+                label: 'Nhận diện AI (Gemini)',
+                badge: active ? 'Gemini AI' : 'YOLO Offline',
+                badgeHighlight: active,
+                onTap: controller.openGeminiSettings,
+              );
+            }),
+            SizedBox(height: 14.h),
             _SettingsTile(
               label: 'Hướng dẫn sử dụng',
               onTap: controller.openGuide,
@@ -104,10 +114,14 @@ class _SettingsTile extends StatelessWidget {
   const _SettingsTile({
     required this.label,
     required this.onTap,
+    this.badge,
+    this.badgeHighlight = false,
   });
 
   final String label;
   final VoidCallback onTap;
+  final String? badge;
+  final bool badgeHighlight;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +135,7 @@ class _SettingsTile extends StatelessWidget {
           border: Border.all(color: const Color(0xFFB4DBF4), width: 2),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 12.r,
               offset: Offset(0, 6.h),
             ),
@@ -141,6 +155,28 @@ class _SettingsTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (badge != null) ...[
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: badgeHighlight
+                      ? const Color(0xFFEEF2FF)
+                      : const Color(0xFFE6F7FF),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Text(
+                  badge!,
+                  style: TextStyle(
+                    fontSize: 11.5.sp,
+                    fontWeight: FontWeight.w700,
+                    color: badgeHighlight
+                        ? const Color(0xFF4F46E5)
+                        : const Color(0xFF0E7490),
+                  ),
+                ),
+              ),
+              SizedBox(width: 6.w),
+            ],
             Icon(
               Icons.chevron_right_rounded,
               color: const Color(0xFF1CB0F6),

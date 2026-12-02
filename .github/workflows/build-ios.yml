@@ -30,7 +30,14 @@ jobs:
           pod install --repo-update
 
       - name: Build iOS Release (No Codesign)
-        run: flutter build ios --release --no-codesign
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$GEMINI_API_KEY" ]; then
+            flutter build ios --release --no-codesign --dart-define="GEMINI_API_KEY=$GEMINI_API_KEY"
+          else
+            flutter build ios --release --no-codesign
+          fi
 
       - name: Package Unsigned IPA
         run: |

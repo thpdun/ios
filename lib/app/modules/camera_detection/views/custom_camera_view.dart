@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/services/gemini_vision_service.dart';
+import '../widgets/gemini_settings_sheet.dart';
 
 class CustomCameraView extends StatefulWidget {
   static const String galleryResultTag = '__gallery__';
@@ -265,6 +267,70 @@ class _CustomCameraViewState extends State<CustomCameraView> {
             fontWeight: FontWeight.bold,
           ),
         ),
+        actions: [
+          Padding(
+            padding: EdgeInsets.only(right: 12.w),
+            child: Center(
+              child: InkWell(
+                onTap: () async {
+                  await GeminiSettingsSheet.show();
+                  if (mounted) setState(() {});
+                },
+                borderRadius: BorderRadius.circular(20.r),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 10.w,
+                    vertical: 6.h,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: GeminiVisionService.instance.canUseGemini
+                        ? const LinearGradient(
+                            colors: [Color(0xFF4F46E5), Color(0xFF1CB0F6)],
+                          )
+                        : null,
+                    color: GeminiVisionService.instance.canUseGemini
+                        ? null
+                        : const Color(0xFFE0F4FF),
+                    borderRadius: BorderRadius.circular(20.r),
+                    border: GeminiVisionService.instance.canUseGemini
+                        ? null
+                        : Border.all(
+                            color: const Color(0xFF1CB0F6)
+                                .withValues(alpha: 0.45),
+                          ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        GeminiVisionService.instance.canUseGemini
+                            ? Icons.auto_awesome_rounded
+                            : Icons.tune_rounded,
+                        size: 15.sp,
+                        color: GeminiVisionService.instance.canUseGemini
+                            ? Colors.white
+                            : const Color(0xFF0E7490),
+                      ),
+                      SizedBox(width: 5.w),
+                      Text(
+                        GeminiVisionService.instance.canUseGemini
+                            ? 'Gemini AI'
+                            : 'YOLO • Cài AI',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w700,
+                          color: GeminiVisionService.instance.canUseGemini
+                              ? Colors.white
+                              : const Color(0xFF0E7490),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(

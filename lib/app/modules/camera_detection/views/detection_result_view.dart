@@ -32,6 +32,9 @@ class _DetectionResultViewState extends State<DetectionResultView> {
   late String detectedImageUrl;
   late List<String> words;
   late File? originalImage;
+  String detectionSource = 'YOLO Offline';
+  bool isGeminiResult = false;
+  String? fallbackNotice;
 
   Map<String, Map<String, String>> wordData =
       {}; // word -> {phonetic, meaning, example, topic}
@@ -56,9 +59,32 @@ class _DetectionResultViewState extends State<DetectionResultView> {
     detectedImageUrl = args['detectedImageUrl'] as String;
     words = List<String>.from(args['words'] as List);
     originalImage = args['originalImage'] as File?;
+    detectionSource = (args['detectionSource'] as String?) ?? 'YOLO Offline';
+    isGeminiResult = args['isGemini'] == true;
+    fallbackNotice = args['fallbackNotice'] as String?;
+
+    final rawPreloaded = args['preloadedWordData'];
+    if (rawPreloaded is Map) {
+      for (final entry in rawPreloaded.entries) {
+        final key = entry.key.toString();
+        final value = entry.value;
+        if (value is Map) {
+          wordData[key] = value.map(
+            (k, v) => MapEntry(k.toString(), v?.toString() ?? ''),
+          );
+        }
+      }
+    }
 
     _initTts();
-    _fetchWordMeanings();
+
+    final hasAllPreloaded =
+        words.isNotEmpty && words.every((w) => wordData.containsKey(w));
+    if (hasAllPreloaded) {
+      isLoading = false;
+    } else {
+      _fetchWordMeanings();
+    }
   }
 
   Future<void> _initTts() async {
@@ -161,6 +187,7 @@ class _DetectionResultViewState extends State<DetectionResultView> {
         'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=';
 
     for (String word in words) {
+      if (wordData.containsKey(word)) continue;
       try {
         // Fetch from dictionary API
         var response = await http.get(Uri.parse(dictionaryApiUrl + word));
@@ -1197,7 +1224,99 @@ class _DetectionResultViewState extends State<DetectionResultView> {
                         ),
                       ),
                     ),
-                    SizedBox(height: 16.h),
+                    SizedBox(height: 12.h),
+
+                    // AI Engine badge (Gemini AI vs YOLO Offline)
+                    Center(
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12.w,
+                          vertical: 6.h,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: isGeminiResult
+                              ? const LinearGradient(
+                                  colors: [
+                                    Color(0xFF4F46E5),
+                                    Color(0xFF1CB0F6),
+                                  ],
+                                )
+                              : null,
+                          color: isGeminiResult
+                              ? null
+                              : const Color(0xFFE0F4FF),
+                          borderRadius: BorderRadius.circular(20.r),
+                          border: isGeminiResult
+                              ? null
+                              : Border.all(
+                                  color: const Color(0xFF1CB0F6)
+                                      .withValues(alpha: 0.4),
+                                ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isGeminiResult
+                                  ? Icons.auto_awesome_rounded
+                                  : Icons.offline_bolt_rounded,
+                              size: 15.sp,
+                              color: isGeminiResult
+                                  ? Colors.white
+                                  : const Color(0xFF0E7490),
+                            ),
+                            SizedBox(width: 6.w),
+                            Text(
+                              isGeminiResult
+                                  ? 'Nhận diện bởi $detectionSource'
+                                  : 'Nhận diện bởi $detectionSource',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                fontWeight: FontWeight.w600,
+                                color: isGeminiResult
+                                    ? Colors.white
+                                    : const Color(0xFF0E7490),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (fallbackNotice != null && fallbackNotice!.isNotEmpty) ...[
+                      SizedBox(height: 8.h),
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12.w,
+                          vertical: 8.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF7E6),
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(color: const Color(0xFFF59E0B)),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 16.sp,
+                              color: const Color(0xFFB45309),
+                            ),
+                            SizedBox(width: 8.w),
+                            Expanded(
+                              child: Text(
+                                fallbackNotice!,
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: const Color(0xFF92400E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    SizedBox(height: 14.h),
 
                     // Select all topics button
                     Row(
@@ -1369,6 +1488,19 @@ class _DetectionResultViewState extends State<DetectionResultView> {
                                             ),
                                           ],
                                         ),
+                                        if ((data['example'] ?? '')
+                                            .trim()
+                                            .isNotEmpty) ...[
+                                          SizedBox(height: 4.h),
+                                          Text(
+                                            '"${data['example']!.trim()}"',
+                                            style: TextStyle(
+                                              fontSize: 12.sp,
+                                              color: AppColors.textSecondary,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                       SizedBox(height: 8.h),
                                       Row(
