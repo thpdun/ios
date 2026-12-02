@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/gemini_vision_service.dart';
+import '../../../data/services/learning_analytics_service.dart';
 import '../../../routes/app_pages.dart';
+import '../../analytics_dashboard/widgets/supabase_settings_sheet.dart';
 import '../../camera_detection/widgets/gemini_settings_sheet.dart';
 import '../../profile/controllers/profile_controller.dart';
 import '../../../routes/app_pages.dart' as routes;
@@ -15,10 +17,93 @@ class ProfileSettingsController extends GetxController {
   final AuthService _authService;
   final RxBool isProcessing = false.obs;
   final RxBool isGeminiActive = GeminiVisionService.instance.canUseGemini.obs;
+  final RxBool isSupabaseActive =
+      LearningAnalyticsService.instance.isSupabaseConfigured.obs;
 
   Future<void> openGeminiSettings() async {
     await GeminiSettingsSheet.show();
     isGeminiActive.value = GeminiVisionService.instance.canUseGemini;
+  }
+
+  void openAnalyticsDashboard() {
+    Get.toNamed(Routes.analyticsDashboard);
+  }
+
+  Future<void> openSupabaseSettings() async {
+    await SupabaseSettingsSheet.show();
+    isSupabaseActive.value =
+        LearningAnalyticsService.instance.isSupabaseConfigured;
+  }
+
+  Future<void> openAdminDashboard() async {
+    final analytics = LearningAnalyticsService.instance;
+    if (analytics.isAdminUnlocked) {
+      Get.toNamed(Routes.adminDashboard);
+      return;
+    }
+
+    final pinController = TextEditingController();
+    final granted = await Get.dialog<bool>(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Xác thực Quản trị viên',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Nhập mã quản trị viên để truy cập bảng thống kê hệ thống & xuất dữ liệu CSV (mặc định: admin123):',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                hintText: 'Nhập mã quản trị...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final ok = pinController.text.trim() == 'admin123';
+              if (!ok) {
+                Get.snackbar(
+                  'Sai mã quản trị',
+                  'Mã mặc định cho bản đồ án là: admin123',
+                  snackPosition: SnackPosition.BOTTOM,
+                );
+                return;
+              }
+              Get.back(result: true);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0B1D28),
+            ),
+            child: const Text(
+              'Mở trang Admin',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    pinController.dispose();
+
+    if (granted == true) {
+      await analytics.setAdminUnlocked(true);
+      Get.toNamed(Routes.adminDashboard);
+    }
   }
 
   void openGoals() {

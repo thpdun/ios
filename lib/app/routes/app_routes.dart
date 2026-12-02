@@ -36,6 +36,8 @@ abstract class Routes {
   static const cameraDetection = _Paths.cameraDetection;
   static const detectionResult = _Paths.detectionResult;
   static const pomodoro = _Paths.pomodoro;
+  static const analyticsDashboard = _Paths.analyticsDashboard;
+  static const adminDashboard = _Paths.adminDashboard;
 }
 
 abstract class _Paths {
@@ -74,4 +76,6 @@ abstract class _Paths {
   static const cameraDetection = '/camera-detection';
   static const detectionResult = '/detection-result';
   static const pomodoro = '/pomodoro';
+  static const analyticsDashboard = '/analytics-dashboard';
+  static const adminDashboard = '/admin-dashboard';
 }

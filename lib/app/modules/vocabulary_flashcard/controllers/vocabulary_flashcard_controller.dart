@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../../vocabulary_topic/controllers/vocabulary_topic_controller.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/daily_progress_service.dart';
+import '../../../data/services/learning_analytics_service.dart';
 
 class VocabularyFlashcardController extends GetxController {
   late final List<VocabularyTopicItem> items;
@@ -14,12 +17,16 @@ class VocabularyFlashcardController extends GetxController {
 
   final RxInt _currentIndex = 0.obs;
   final RxBool _showBack = false.obs;
+  final RxString lastScheduleFeedback = ''.obs;
+  final RxMap<int, int> ratedConfidenceByIndex = <int, int>{}.obs;
+  DateTime _cardShownAt = DateTime.now();
 
   int get currentIndex => _currentIndex.value;
   bool get isBackVisible => _showBack.value;
   bool get canGoBack => _currentIndex.value > 0;
   bool get canGoNext => _currentIndex.value < total - 1;
   int get total => items.length;
+  int? get currentConfidence => ratedConfidenceByIndex[_currentIndex.value];
 
   @override
   void onInit() {
@@ -41,6 +48,7 @@ class VocabularyFlashcardController extends GetxController {
     items = incomingItems;
     topicName = args?['topicName'] as String? ?? 'Flashcard';
     pageController = PageController();
+    _cardShownAt = DateTime.now();
   }
 
   @override
@@ -53,6 +61,42 @@ class VocabularyFlashcardController extends GetxController {
   void onPageChanged(int index) {
     _currentIndex.value = index;
     _showBack.value = false;
+    _cardShownAt = DateTime.now();
+  }
+
+  /// Records learner confidence (1=Quên, 2=Khó, 3=Nhớ, 4=Rất dễ) together with
+  /// reaction time (ms) and computes the adaptive SM-2 next review schedule.
+  Future<void> rateCurrentCard(int confidenceLevel) async {
+    if (items.isEmpty) return;
+    final idx = _currentIndex.value.clamp(0, items.length - 1);
+    final item = items[idx];
+    final reactionMs =
+        DateTime.now().difference(_cardShownAt).inMilliseconds.clamp(200, 60000);
+
+    ratedConfidenceByIndex[idx] = confidenceLevel;
+
+    final srs = await LearningAnalyticsService.instance.recordReview(
+      word: item.word,
+      meaningVi: item.translation,
+      topicName: topicName,
+      reviewMode: 'flashcard',
+      confidenceLevel: confidenceLevel,
+      reactionTimeMs: reactionMs,
+    );
+
+    final sec = (reactionMs / 1000.0).toStringAsFixed(1);
+    lastScheduleFeedback.value =
+        'Lịch ôn tiếp: +${srs.newIntervalDays} ngày • ${sec}s • EF ${srs.newEaseFactor}';
+
+    if (canGoNext) {
+      unawaited(
+        Future.delayed(const Duration(milliseconds: 350), () {
+          if (!isClosed && _currentIndex.value == idx && canGoNext) {
+            nextCard();
+          }
+        }),
+      );
+    }
   }
 
   void toggleSide() {

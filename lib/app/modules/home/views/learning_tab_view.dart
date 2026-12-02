@@ -218,6 +218,10 @@ class LearningTabView extends GetView<HomeStatsController> {
                                       devicePixelRatio,
                                       pomodoroController,
                                     )),
+                                SizedBox(height: 12.h),
+
+                                // Dashboard Phân tích hành vi & Lịch ôn thích ứng
+                                _buildAnalyticsCard(),
                                 SizedBox(height: 16.h),
 
                                 // Nhiệm vụ
@@ -955,6 +959,95 @@ class LearningTabView extends GetView<HomeStatsController> {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12.5.sp,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnalyticsCard() {
+    return InkWell(
+      onTap: () => Get.toNamed(Routes.analyticsDashboard),
+      borderRadius: BorderRadius.circular(20.r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Color(0xFFEEF2FF), Color(0xFFF0FDF4)],
+          ),
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(
+            color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10.r,
+              offset: Offset(0, 4.h),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 50.w,
+              height: 50.w,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFF4F46E5).withValues(alpha: 0.3),
+                ),
+              ),
+              child: Icon(
+                Icons.insights_rounded,
+                size: 26.sp,
+                color: const Color(0xFF4F46E5),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Phân tích hành vi & SM-2',
+                    style: TextStyle(
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF0B1D28),
+                    ),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    'Đường cong ghi nhớ, khung giờ vàng & từ khó nhớ',
+                    style: TextStyle(
+                      fontSize: 11.5.sp,
+                      color: const Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 7.h),
+              decoration: BoxDecoration(
+                color: const Color(0xFF4F46E5),
+                borderRadius: BorderRadius.circular(14.r),
+              ),
+              child: Text(
+                'Biểu đồ',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.sp,
                   fontWeight: FontWeight.w700,
                 ),
               ),

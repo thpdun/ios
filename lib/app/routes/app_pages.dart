@@ -63,6 +63,10 @@ import '../modules/vocabulary_flashcard/bindings/vocabulary_flashcard_binding.da
 import '../modules/vocabulary_flashcard/views/vocabulary_flashcard_view.dart';
 import '../modules/pomodoro/bindings/pomodoro_binding.dart';
 import '../modules/pomodoro/views/pomodoro_view.dart';
+import '../modules/analytics_dashboard/bindings/analytics_dashboard_binding.dart';
+import '../modules/analytics_dashboard/views/analytics_dashboard_view.dart';
+import '../modules/admin_dashboard/bindings/admin_dashboard_binding.dart';
+import '../modules/admin_dashboard/views/admin_dashboard_view.dart';
 
 part 'app_routes.dart';
 
@@ -240,6 +244,16 @@ class AppPages {
       name: _Paths.pomodoro,
       page: () => const PomodoroView(),
       binding: PomodoroBinding(),
+    ),
+    GetPage(
+      name: _Paths.analyticsDashboard,
+      page: () => const AnalyticsDashboardView(),
+      binding: AnalyticsDashboardBinding(),
+    ),
+    GetPage(
+      name: _Paths.adminDashboard,
+      page: () => const AdminDashboardView(),
+      binding: AdminDashboardBinding(),
     ),
   ];
 }

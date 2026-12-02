@@ -53,7 +53,9 @@ class VocabularyFlashcardView extends GetView<VocabularyFlashcardController> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
+                        const _ConfidenceRatingBar(),
+                        const SizedBox(height: 10),
                         const _NavigationControls(),
                         const SizedBox(height: 8),
                       ],
@@ -149,6 +151,91 @@ class _Flashcard extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _ConfidenceRatingBar extends StatelessWidget {
+  const _ConfidenceRatingBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = Get.find<VocabularyFlashcardController>();
+    const options = [
+      (1, 'Quên', Color(0xFFEF4444)),
+      (2, 'Khó', Color(0xFFF59E0B)),
+      (3, 'Nhớ', Color(0xFF1CB0F6)),
+      (4, 'Rất dễ', Color(0xFF10B981)),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Obx(() {
+        final selected = controller.currentConfidence;
+        final feedback = controller.lastScheduleFeedback.value;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Mức độ nhớ của bạn (tự ghi log phản hồi & lịch SM-2):',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFF475569),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: options.map((opt) {
+                final isSelected = selected == opt.$1;
+                final color = opt.$3;
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: InkWell(
+                      onTap: () => controller.rateCurrentCard(opt.$1),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? color
+                              : color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: color,
+                            width: isSelected ? 1.8 : 1,
+                          ),
+                        ),
+                        child: Text(
+                          opt.$2,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected ? Colors.white : color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            if (feedback.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Text(
+                feedback,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0E7490),
+                ),
+              ),
+            ],
+          ],
+        );
+      }),
     );
   }
 }

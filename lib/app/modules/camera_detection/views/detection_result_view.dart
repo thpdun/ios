@@ -17,6 +17,7 @@ import '../../../data/services/auth_service.dart';
 import '../../../data/services/vocabulary_service.dart';
 import '../../../data/services/firestore_service.dart';
 import '../../../data/services/daily_progress_service.dart';
+import '../../../data/services/learning_analytics_service.dart';
 import '../../../routes/app_pages.dart';
 import '../../community/controllers/community_controller.dart';
 import '../../home/controllers/home_controller.dart';
@@ -35,6 +36,13 @@ class _DetectionResultViewState extends State<DetectionResultView> {
   String detectionSource = 'YOLO Offline';
   bool isGeminiResult = false;
   String? fallbackNotice;
+
+  // AI quality evaluation state (1-5 scale for thesis Golden Dataset & error analysis)
+  int _aiAccuracyRating = 5;
+  int _aiContextRating = 5;
+  String _aiErrorCategory = 'none';
+  bool _aiRatingExpanded = false;
+  bool _aiRatingSubmitted = false;
 
   Map<String, Map<String, String>> wordData =
       {}; // word -> {phonetic, meaning, example, topic}
@@ -163,6 +171,229 @@ class _DetectionResultViewState extends State<DetectionResultView> {
     }
 
     return _imageErrorPlaceholder();
+  }
+
+  Future<void> _submitAiRating() async {
+    final primaryTopic = words
+        .map((w) => wordData[w]?['topic'] ?? '')
+        .firstWhere(
+          (t) => t.isNotEmpty && t != 'chọn chủ đề',
+          orElse: () => 'Đồ vật',
+        );
+
+    await LearningAnalyticsService.instance.recordAiFeedback(
+      detectionEngine: isGeminiResult ? 'gemini' : 'yolo',
+      modelName: detectionSource,
+      detectedWords: words,
+      primaryTopic: primaryTopic,
+      accuracyRating: _aiAccuracyRating,
+      contextRating: _aiContextRating,
+      errorCategory: _aiErrorCategory,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _aiRatingSubmitted = true;
+      _aiRatingExpanded = false;
+    });
+
+    Get.snackbar(
+      'Cảm ơn đánh giá!',
+      'Đã ghi nhận đánh giá nhận diện AI vào nhật ký thực nghiệm.',
+      snackPosition: SnackPosition.BOTTOM,
+      backgroundColor: const Color(0xFF10B981),
+      colorText: Colors.white,
+      duration: const Duration(seconds: 2),
+    );
+  }
+
+  Widget _buildAiQualityFeedbackCard() {
+    const errorCategories = [
+      ('none', 'Không lỗi'),
+      ('wrong_label', 'Sai nhãn'),
+      ('missed_object', 'Bỏ sót vật thể'),
+      ('poor_lighting', 'Thiếu sáng'),
+      ('wrong_meaning', 'Sai nghĩa'),
+      ('other', 'Khác'),
+    ];
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(
+          color: _aiRatingSubmitted
+              ? const Color(0xFF10B981)
+              : const Color(0xFFB4DBF4),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: _aiRatingSubmitted
+                ? null
+                : () => setState(() => _aiRatingExpanded = !_aiRatingExpanded),
+            child: Row(
+              children: [
+                Icon(
+                  _aiRatingSubmitted
+                      ? Icons.check_circle_rounded
+                      : Icons.star_rate_rounded,
+                  size: 18.sp,
+                  color: _aiRatingSubmitted
+                      ? const Color(0xFF10B981)
+                      : const Color(0xFFF59E0B),
+                ),
+                SizedBox(width: 6.w),
+                Expanded(
+                  child: Text(
+                    _aiRatingSubmitted
+                        ? 'Đã gửi đánh giá chất lượng AI ($_aiAccuracyRating/5★)'
+                        : 'Đánh giá độ chính xác AI (1–5★ • ghi log thực nghiệm)',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0B1D28),
+                    ),
+                  ),
+                ),
+                if (!_aiRatingSubmitted)
+                  Icon(
+                    _aiRatingExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20.sp,
+                    color: const Color(0xFF64748B),
+                  ),
+              ],
+            ),
+          ),
+          if (_aiRatingExpanded && !_aiRatingSubmitted) ...[
+            SizedBox(height: 10.h),
+            _buildStarRow(
+              label: 'Độ chính xác vật thể:',
+              value: _aiAccuracyRating,
+              onChanged: (v) => setState(() => _aiAccuracyRating = v),
+            ),
+            SizedBox(height: 6.h),
+            _buildStarRow(
+              label: 'Nghĩa & câu ví dụ ngữ cảnh:',
+              value: _aiContextRating,
+              onChanged: (v) => setState(() => _aiContextRating = v),
+            ),
+            SizedBox(height: 8.h),
+            Text(
+              'Phân loại lỗi (nếu có):',
+              style: TextStyle(
+                fontSize: 11.5.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF475569),
+              ),
+            ),
+            SizedBox(height: 6.h),
+            Wrap(
+              spacing: 6.w,
+              runSpacing: 6.h,
+              children: errorCategories.map((entry) {
+                final selected = _aiErrorCategory == entry.$1;
+                return GestureDetector(
+                  onTap: () => setState(() => _aiErrorCategory = entry.$1),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 10.w,
+                      vertical: 5.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFF1CB0F6)
+                          : const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Text(
+                      entry.$2,
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        fontWeight: FontWeight.w600,
+                        color:
+                            selected ? Colors.white : const Color(0xFF334155),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            SizedBox(height: 10.h),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton(
+                onPressed: _submitAiRating,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1CB0F6),
+                  elevation: 0,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 16.w,
+                    vertical: 7.h,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+                child: Text(
+                  'Gửi đánh giá',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStarRow({
+    required String label,
+    required int value,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5.sp,
+              color: const Color(0xFF475569),
+            ),
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(5, (i) {
+            final star = i + 1;
+            return GestureDetector(
+              onTap: () => onChanged(star),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 2.w),
+                child: Icon(
+                  star <= value
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
+                  size: 22.sp,
+                  color: const Color(0xFFF59E0B),
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
   }
 
   Widget _imageErrorPlaceholder() {
@@ -432,6 +663,21 @@ class _DetectionResultViewState extends State<DetectionResultView> {
           }
         }
       });
+
+      // Lưu thẻ từ ngữ cảnh vào CSDL phân tích quan hệ (SQLite + Supabase)
+      for (final word in selectedWords) {
+        final data = wordData[word];
+        if (data == null) continue;
+        await LearningAnalyticsService.instance.recordVocabCard(
+          word: word,
+          meaningVi: data['meaning'] ?? word,
+          phonetic: data['phonetic'] ?? '',
+          definitionEn: data['definition'] ?? '',
+          exampleEn: data['example'] ?? '',
+          topicName: data['topic'] ?? 'Đồ vật',
+          sourceEngine: isGeminiResult ? 'gemini' : 'yolo',
+        );
+      }
 
       if (Get.isRegistered<ReviewController>()) {
         await Get.find<ReviewController>().loadCategories();
@@ -1316,6 +1562,10 @@ class _DetectionResultViewState extends State<DetectionResultView> {
                         ),
                       ),
                     ],
+                    SizedBox(height: 10.h),
+
+                    // AI Recognition Quality Rating (1-5 stars & error category for research log)
+                    _buildAiQualityFeedbackCard(),
                     SizedBox(height: 14.h),
 
                     // Select all topics button

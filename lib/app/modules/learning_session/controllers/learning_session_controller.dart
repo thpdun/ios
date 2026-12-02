@@ -13,6 +13,7 @@ import '../../../data/models/firestore_study_session.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/daily_progress_service.dart';
 import '../../../data/services/firestore_service.dart';
+import '../../../data/services/learning_analytics_service.dart';
 import '../../home/controllers/learning_tab_controller.dart';
 import '../../review/controllers/review_controller.dart';
 import '../../vocabulary_topic/controllers/vocabulary_topic_controller.dart';
@@ -184,6 +185,8 @@ class LearningSessionController extends GetxController {
   final Map<String, RoundThreeResult> _roundThreeResults =
       <String, RoundThreeResult>{};
   DateTime? _roundThreeStartedAt;
+  DateTime _flashcardItemShownAt = DateTime.now();
+  DateTime _roundThreeItemShownAt = DateTime.now();
   final Uuid _uuid = const Uuid();
   int _xpEarned = 0;
   int _scalesEarned = 0;
@@ -360,14 +363,31 @@ class LearningSessionController extends GetxController {
     _currentIndex.value = 0;
     _flashcardVersion.value = 0;
     _awaitingRoundThree.value = false;
+    _flashcardItemShownAt = DateTime.now();
   }
 
   void markRemembered() {
     if (!isFlashcardRound || _flashcardQueue.isEmpty) return;
+    final reactionMs = DateTime.now()
+        .difference(_flashcardItemShownAt)
+        .inMilliseconds
+        .clamp(200, 60000);
     final entry = _flashcardQueue.removeAt(0);
     _firstFlashcardAction[entry.vocabularyId] = true;
     _flashcardBackVisible.value = false;
     _flashcardVersion.value++;
+    _flashcardItemShownAt = DateTime.now();
+
+    unawaited(
+      LearningAnalyticsService.instance.recordReview(
+        word: entry.word,
+        meaningVi: entry.translation,
+        reviewMode: 'srs_round2',
+        confidenceLevel: 3,
+        reactionTimeMs: reactionMs,
+        explicitCorrect: true,
+      ),
+    );
 
     // Clear cache when queue is modified
     _cachedDisplayPosition = null;
@@ -379,11 +399,27 @@ class LearningSessionController extends GetxController {
 
   void markForgotten() {
     if (!isFlashcardRound || _flashcardQueue.isEmpty) return;
+    final reactionMs = DateTime.now()
+        .difference(_flashcardItemShownAt)
+        .inMilliseconds
+        .clamp(200, 60000);
     final entry = _flashcardQueue.removeAt(0);
     _flashcardQueue.add(entry);
     _firstFlashcardAction[entry.vocabularyId] = false;
     _flashcardBackVisible.value = false;
     _flashcardVersion.value++;
+    _flashcardItemShownAt = DateTime.now();
+
+    unawaited(
+      LearningAnalyticsService.instance.recordReview(
+        word: entry.word,
+        meaningVi: entry.translation,
+        reviewMode: 'srs_round2',
+        confidenceLevel: 1,
+        reactionTimeMs: reactionMs,
+        explicitCorrect: false,
+      ),
+    );
 
     // Clear cache when queue is modified
     _cachedDisplayPosition = null;
@@ -393,6 +429,7 @@ class LearningSessionController extends GetxController {
     _awaitingRoundThree.value = false;
     _round.value = roundFinalCheck;
     _roundThreeStartedAt = DateTime.now();
+    _roundThreeItemShownAt = DateTime.now();
   }
 
   void toggleFlashcardSide() {
@@ -436,6 +473,13 @@ class LearningSessionController extends GetxController {
     required bool isFirstAttempt,
     required bool isCorrect,
   }) {
+    final now = DateTime.now();
+    final reactionMs = now
+        .difference(_roundThreeItemShownAt)
+        .inMilliseconds
+        .clamp(200, 60000);
+    _roundThreeItemShownAt = now;
+
     final key = word.personalWordId ?? word.vocabularyId;
     final result = _roundThreeResults.putIfAbsent(
         key, () => RoundThreeResult(word));
@@ -443,6 +487,17 @@ class LearningSessionController extends GetxController {
       questionType: questionType,
       isFirstAttempt: isFirstAttempt,
       isCorrect: isCorrect,
+    );
+
+    unawaited(
+      LearningAnalyticsService.instance.recordReview(
+        word: word.word,
+        meaningVi: word.translation,
+        reviewMode: 'srs_round3',
+        confidenceLevel: isCorrect ? 3 : 1,
+        reactionTimeMs: reactionMs,
+        explicitCorrect: isCorrect,
+      ),
     );
   }
 

@@ -64,6 +64,30 @@ class ProfileSettingsView extends GetView<ProfileSettingsController> {
             }),
             SizedBox(height: 14.h),
             _SettingsTile(
+              label: 'Phân tích hành vi học tập',
+              badge: 'Dashboard',
+              badgeHighlight: true,
+              onTap: controller.openAnalyticsDashboard,
+            ),
+            SizedBox(height: 14.h),
+            Obx(() {
+              final connected = controller.isSupabaseActive.value;
+              return _SettingsTile(
+                label: 'CSDL Quan hệ (Supabase)',
+                badge: connected ? 'PostgreSQL' : 'SQLite',
+                badgeHighlight: connected,
+                onTap: controller.openSupabaseSettings,
+              );
+            }),
+            SizedBox(height: 14.h),
+            _SettingsTile(
+              label: 'Quản trị viên (Admin) & CSV',
+              badge: 'Admin',
+              badgeHighlight: false,
+              onTap: controller.openAdminDashboard,
+            ),
+            SizedBox(height: 14.h),
+            _SettingsTile(
               label: 'Hướng dẫn sử dụng',
               onTap: controller.openGuide,
             ),
