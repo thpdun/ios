@@ -35,6 +35,7 @@ abstract class Routes {
   static const learningSession = _Paths.learningSession;
   static const cameraDetection = _Paths.cameraDetection;
   static const detectionResult = _Paths.detectionResult;
+  static const pomodoro = _Paths.pomodoro;
 }
 
 abstract class _Paths {
@@ -72,4 +73,5 @@ abstract class _Paths {
   static const learningSession = '/learning-session';
   static const cameraDetection = '/camera-detection';
   static const detectionResult = '/detection-result';
+  static const pomodoro = '/pomodoro';
 }

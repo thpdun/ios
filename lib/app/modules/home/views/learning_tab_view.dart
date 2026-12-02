@@ -17,6 +17,7 @@ import '../../../data/services/vocabulary_service.dart';
 import '../../../data/models/realm/vocabulary_model.dart';
 import '../controllers/learning_tab_controller.dart';
 import '../../../data/services/quest_service.dart';
+import '../../pomodoro/controllers/pomodoro_controller.dart';
 
 class LearningTabView extends GetView<HomeStatsController> {
   const LearningTabView({super.key});
@@ -153,6 +154,9 @@ class LearningTabView extends GetView<HomeStatsController> {
   Widget build(BuildContext context) {
     final devicePixelRatio = MediaQuery.of(context).devicePixelRatio;
     final progressController = Get.put(LearningTabController());
+    final pomodoroController = Get.isRegistered<PomodoroController>()
+        ? Get.find<PomodoroController>()
+        : Get.put(PomodoroController(), permanent: true);
 
     return Scaffold(
       backgroundColor: const Color(0xFFE5FFFD),
@@ -206,6 +210,13 @@ class LearningTabView extends GetView<HomeStatsController> {
                                       devicePixelRatio,
                                       progressController.reviewDone.value,
                                       progressController.reviewDue.value,
+                                    )),
+                                SizedBox(height: 16.h),
+
+                                // Đồng hồ tập trung Pomodoro
+                                Obx(() => _buildPomodoroCard(
+                                      devicePixelRatio,
+                                      pomodoroController,
                                     )),
                                 SizedBox(height: 16.h),
 
@@ -831,6 +842,125 @@ class LearningTabView extends GetView<HomeStatsController> {
           ),
 
         ],
+      ),
+    );
+  }
+
+  Widget _buildPomodoroCard(
+    double devicePixelRatio,
+    PomodoroController pomodoro,
+  ) {
+    final running = pomodoro.isRunning.value;
+    final sessionsToday = pomodoro.todaySessions.value;
+    final minutesToday = pomodoro.todayFocusMinutes.value;
+    final timeText = pomodoro.formattedTime;
+    final phaseTitle = pomodoro.modeTitle;
+
+    return InkWell(
+      onTap: () => Get.toNamed(Routes.pomodoro),
+      borderRadius: BorderRadius.circular(20.r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: running
+                ? const [Color(0xFFEEF2FF), Color(0xFFE0F2FE)]
+                : const [Colors.white, Color(0xFFE0F7FA)],
+          ),
+          borderRadius: BorderRadius.circular(20.r),
+          border: Border.all(
+            color: running
+                ? const Color(0xFF4F46E5)
+                : const Color(0xFF1CB0F6).withValues(alpha: 0.45),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10.r,
+              offset: Offset(0, 4.h),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 56.w,
+              height: 56.w,
+              padding: EdgeInsets.all(6.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFF1CB0F6).withValues(alpha: 0.3),
+                ),
+              ),
+              child: _buildOptimizedAsset(
+                imagePath: pomodoro.mascotAsset,
+                width: 44.w,
+                height: 44.h,
+                devicePixelRatio: devicePixelRatio,
+                fallback: Icon(
+                  Icons.timer_rounded,
+                  size: 30.sp,
+                  color: const Color(0xFF1CB0F6),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    running ? '$timeText • $phaseTitle' : 'Đồng hồ Pomodoro',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5.sp,
+                      fontWeight: FontWeight.w800,
+                      color: running
+                          ? const Color(0xFF4F46E5)
+                          : const Color(0xFF0B1D28),
+                    ),
+                  ),
+                  SizedBox(height: 3.h),
+                  Text(
+                    sessionsToday > 0
+                        ? 'Hôm nay: $sessionsToday phiên • $minutesToday phút tập trung'
+                        : 'Học tập trung ${pomodoro.focusMinutes.value}p — nghỉ ${pomodoro.shortBreakMinutes.value}p, thưởng XP',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: running
+                      ? const [Color(0xFF4F46E5), Color(0xFF1CB0F6)]
+                      : const [Color(0xFF027DE0), Color(0xFF1CB0F6)],
+                ),
+                borderRadius: BorderRadius.circular(16.r),
+              ),
+              child: Text(
+                running ? 'Xem' : 'Học',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5.sp,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

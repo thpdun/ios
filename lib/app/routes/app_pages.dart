@@ -61,6 +61,8 @@ import '../modules/learning_session/bindings/learning_session_binding.dart';
 import '../modules/learning_session/views/learning_session_view.dart';
 import '../modules/vocabulary_flashcard/bindings/vocabulary_flashcard_binding.dart';
 import '../modules/vocabulary_flashcard/views/vocabulary_flashcard_view.dart';
+import '../modules/pomodoro/bindings/pomodoro_binding.dart';
+import '../modules/pomodoro/views/pomodoro_view.dart';
 
 part 'app_routes.dart';
 
@@ -233,6 +235,11 @@ class AppPages {
     GetPage(
       name: _Paths.detectionResult,
       page: () => const DetectionResultView(),
+    ),
+    GetPage(
+      name: _Paths.pomodoro,
+      page: () => const PomodoroView(),
+      binding: PomodoroBinding(),
     ),
   ];
 }
