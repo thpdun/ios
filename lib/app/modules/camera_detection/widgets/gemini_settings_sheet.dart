@@ -34,9 +34,9 @@ class _GeminiSettingsSheetState extends State<GeminiSettingsSheet> {
   GeminiTestResult? _testResult;
 
   static const _modelDescriptions = {
-    'gemini-4-hydrogen': 'Mặc định — Cân bằng & nhận diện chính xác nhất',
-    'gemini-3.5-flash-lite': 'Nhanh & tiết kiệm hạn mức miễn phí',
-    'gemini-3.1-flash-lite': 'Siêu nhẹ & ổn định cao',
+    'gemini-3.5-flash-lite': 'Mặc định — Siêu nhanh, ổn định & tiết kiệm hạn mức',
+    'gemini-4-hydrogen': 'Thông minh & phân tích ngữ cảnh chuyên sâu',
+    'gemini-3.1-flash-lite': 'Nhẹ & dự phòng ổn định cao',
   };
 
   @override
@@ -302,7 +302,7 @@ class _GeminiSettingsSheetState extends State<GeminiSettingsSheet> {
                 decoration: InputDecoration(
                   hintText: _service.hasBuildTimeKey
                       ? 'Đã nhúng sẵn key khi build (nhập để ghi đè)'
-                      : 'Dán API key dạng AIza...',
+                      : 'Dán API key (dạng AQ... hoặc AIza...)',
                   hintStyle: TextStyle(
                     fontSize: 13.sp,
                     color: Colors.grey.shade500,

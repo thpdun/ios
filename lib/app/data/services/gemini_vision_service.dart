@@ -29,11 +29,11 @@ class GeminiVisionService {
   static const String _storageKeyEnabled = 'gemini_vision_enabled';
   static const String _storageKeyModel = 'gemini_vision_model';
 
-  static const String defaultModel = 'gemini-4-hydrogen';
+  static const String defaultModel = 'gemini-3.5-flash-lite';
 
   static const List<String> supportedModels = [
-    'gemini-4-hydrogen',
     'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
     'gemini-3.1-flash-lite',
   ];
 
@@ -127,12 +127,14 @@ class GeminiVisionService {
   }
 
   /// Tests the provided (or currently configured) Gemini API key & model.
+  /// Automatically falls back to another supported model if the selected model
+  /// is temporarily experiencing high demand (HTTP 503).
   Future<GeminiTestResult> testConnection({
     String? overrideApiKey,
     String? overrideModel,
   }) async {
     final key = (overrideApiKey ?? apiKey).trim();
-    final model = (overrideModel ?? selectedModel).trim();
+    final preferredModel = (overrideModel ?? selectedModel).trim();
 
     if (key.isEmpty) {
       return const GeminiTestResult(
@@ -141,53 +143,77 @@ class GeminiVisionService {
       );
     }
 
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_endpoint),
-            headers: {
-              'x-goog-api-key': key,
-              'Content-Type': 'application/json',
-              'Api-Revision': _apiRevision,
-            },
-            body: jsonEncode({
-              'model': model,
-              'store': false,
-              'input': 'Reply with OK.',
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
+    final modelsToTry = <String>[
+      if (preferredModel.isNotEmpty) preferredModel,
+      ...supportedModels.where((m) => m != preferredModel),
+    ];
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return GeminiTestResult(
-          ok: true,
-          message: 'Kết nối thành công với $model!',
-        );
-      }
+    String? lastErrorMessage;
 
-      final errorDetail = _extractApiErrorMessage(response.body);
-      if (response.statusCode == 400 || response.statusCode == 401 || response.statusCode == 403) {
+    for (final model in modelsToTry) {
+      try {
+        final response = await http
+            .post(
+              Uri.parse(_endpoint),
+              headers: {
+                'x-goog-api-key': key,
+                'Content-Type': 'application/json',
+                'Api-Revision': _apiRevision,
+              },
+              body: jsonEncode({
+                'model': model,
+                'store': false,
+                'input': 'Reply with OK.',
+              }),
+            )
+            .timeout(const Duration(seconds: 12));
+
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          if (model == preferredModel) {
+            return GeminiTestResult(
+              ok: true,
+              message: 'Kết nối thành công với $model!',
+            );
+          }
+          return GeminiTestResult(
+            ok: true,
+            message:
+                'API Key hợp lệ! ($preferredModel đang cao tải, đã kết nối thành công qua $model.)',
+          );
+        }
+
+        final errorDetail = _extractApiErrorMessage(response.body);
+        if (response.statusCode == 400 ||
+            response.statusCode == 401 ||
+            response.statusCode == 403) {
+          return GeminiTestResult(
+            ok: false,
+            message:
+                'API Key không hợp lệ hoặc không có quyền (${response.statusCode}): $errorDetail',
+          );
+        }
+        if (response.statusCode == 429) {
+          lastErrorMessage =
+              'Model $model tạm hết hạn mức (429). Đang thử model khác...';
+          continue;
+        }
+        if (response.statusCode == 503) {
+          lastErrorMessage = '$model đang cao tải (503).';
+          continue;
+        }
+        lastErrorMessage = 'Lỗi Gemini API (${response.statusCode}): $errorDetail';
+      } catch (e) {
         return GeminiTestResult(
           ok: false,
-          message: 'API Key không hợp lệ hoặc không có quyền (${response.statusCode}): $errorDetail',
+          message: 'Không thể kết nối mạng tới Gemini: $e',
         );
       }
-      if (response.statusCode == 429) {
-        return const GeminiTestResult(
-          ok: false,
-          message: 'API Key tạm hết hạn mức (429). Hãy thử model Flash-Lite hoặc đợi 1 phút.',
-        );
-      }
-      return GeminiTestResult(
-        ok: false,
-        message: 'Lỗi Gemini API (${response.statusCode}): $errorDetail',
-      );
-    } catch (e) {
-      return GeminiTestResult(
-        ok: false,
-        message: 'Không thể kết nối mạng tới Gemini: $e',
-      );
     }
+
+    return GeminiTestResult(
+      ok: false,
+      message: lastErrorMessage ?? 'Không thể kết nối tới Gemini API.',
+    );
   }
 
   /// Detects prominent objects in [imageFile] using Gemini Vision and returns
@@ -282,13 +308,18 @@ Rules:
       'store': false,
       'input': [
         {
-          'type': 'text',
-          'text': prompt,
-        },
-        {
-          'type': 'image',
-          'data': base64Image,
-          'mime_type': 'image/jpeg',
+          'type': 'user_input',
+          'content': [
+            {
+              'type': 'text',
+              'text': prompt,
+            },
+            {
+              'type': 'image',
+              'data': base64Image,
+              'mime_type': 'image/jpeg',
+            },
+          ],
         },
       ],
       'response_format': {
