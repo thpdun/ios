@@ -951,10 +951,7 @@ class LearningAnalyticsService {
       final res = await http
           .get(
             Uri.parse('$url/rest/v1/topics?select=topic_id,name&limit=3'),
-            headers: {
-              'apikey': key,
-              'Authorization': 'Bearer $key',
-            },
+            headers: buildSupabaseHeaders(key),
           )
           .timeout(const Duration(seconds: 12));
 
@@ -1103,17 +1100,33 @@ class LearningAnalyticsService {
     return 0;
   }
 
-  Map<String, String> _supabaseReadHeaders() => {
-        'apikey': supabaseAnonKey,
-        'Authorization': 'Bearer $supabaseAnonKey',
-      };
-
-  Map<String, String> _supabaseWriteHeaders() => {
-        'apikey': supabaseAnonKey,
-        'Authorization': 'Bearer $supabaseAnonKey',
+  /// Builds PostgREST headers compatible with both Supabase's modern
+  /// Publishable API keys (`sb_publishable_...`, sent via `apikey` only)
+  /// and legacy JWT `anon` keys (`eyJ...`, sent via both `apikey` and
+  /// `Authorization: Bearer`).
+  @visibleForTesting
+  static Map<String, String> buildSupabaseHeaders(
+    String apiKey, {
+    bool isWrite = false,
+  }) {
+    final trimmed = apiKey.trim();
+    final isLegacyJwt =
+        !trimmed.startsWith('sb_') && trimmed.split('.').length == 3;
+    return {
+      'apikey': trimmed,
+      if (isLegacyJwt) 'Authorization': 'Bearer $trimmed',
+      if (isWrite) ...{
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates,return=minimal',
-      };
+      },
+    };
+  }
+
+  Map<String, String> _supabaseReadHeaders() =>
+      buildSupabaseHeaders(supabaseAnonKey);
+
+  Map<String, String> _supabaseWriteHeaders() =>
+      buildSupabaseHeaders(supabaseAnonKey, isWrite: true);
 
   Future<int> _countPendingSyncRows(Database db) async {
     int total = 0;

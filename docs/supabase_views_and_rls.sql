@@ -131,7 +131,29 @@ ORDER BY sample_count DESC, avg_accuracy_rating DESC;
 COMMENT ON VIEW public.v_ai_quality_by_topic IS
   'Đánh giá chất lượng nhận diện AI (Gemini vs YOLO11n) theo chủ đề B1 phục vụ Admin Dashboard & bảng thực nghiệm Chương 3.';
 
--- Cấp quyền SELECT rõ ràng trên 03 View cho Supabase PostgREST API
+-- Cấp quyền mức Schema + Bảng + View rõ ràng cho Supabase PostgREST (Layer 1)
+-- (Bắt buộc trên dự án Supabase mới vì mặc định đã khóa quyền bảng của role anon)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+REVOKE ALL ON public.topics FROM anon, authenticated;
+GRANT SELECT ON public.topics TO anon, authenticated;
+
+REVOKE ALL ON
+  public.app_users,
+  public.vocab_cards,
+  public.word_memory_states,
+  public.review_logs,
+  public.ai_recognition_feedback
+FROM anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE ON
+  public.app_users,
+  public.vocab_cards,
+  public.word_memory_states,
+  public.review_logs,
+  public.ai_recognition_feedback
+TO anon, authenticated;
+
 GRANT SELECT ON public.v_daily_retention_curve TO anon, authenticated;
 GRANT SELECT ON public.v_peak_learning_windows TO anon, authenticated;
 GRANT SELECT ON public.v_ai_quality_by_topic TO anon, authenticated;

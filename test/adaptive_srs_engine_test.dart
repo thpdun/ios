@@ -93,4 +93,36 @@ void main() {
       expect(csv, contains('"called ""mug"""'));
     });
   });
+
+  group('Supabase PostgREST Headers', () {
+    test('omits Authorization Bearer for modern sb_publishable_ keys', () {
+      final read = LearningAnalyticsService.buildSupabaseHeaders(
+        'sb_publishable_testKey_123',
+      );
+      expect(read['apikey'], 'sb_publishable_testKey_123');
+      expect(read.containsKey('Authorization'), isFalse);
+
+      final write = LearningAnalyticsService.buildSupabaseHeaders(
+        'sb_publishable_testKey_123',
+        isWrite: true,
+      );
+      expect(write['apikey'], 'sb_publishable_testKey_123');
+      expect(write.containsKey('Authorization'), isFalse);
+      expect(write['Prefer'], 'resolution=merge-duplicates,return=minimal');
+    });
+
+    test('includes Authorization Bearer for legacy JWT anon keys', () {
+      final headers = LearningAnalyticsService.buildSupabaseHeaders(
+        'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig123',
+      );
+      expect(
+        headers['apikey'],
+        'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig123',
+      );
+      expect(
+        headers['Authorization'],
+        'Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig123',
+      );
+    });
+  });
 }
